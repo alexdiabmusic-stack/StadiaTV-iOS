@@ -142,14 +142,16 @@ private fun NextEpisodeAction(label: String, countdownSec: Int?, countdownTotalS
             .clickable(onClick = onClick),
         contentAlignment = Alignment.CenterStart,
     ) {
-        // The countdown: a darker wash moving across the button.
-        Box(
-            Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(fill.value)
-                .background(Color.Black.copy(alpha = 0.14f))
-                .align(Alignment.CenterStart),
-        )
+        // The countdown: a darker wash moving across the button. It is sized to the button (matchParentSize adds nothing to the
+        // button's own size), so it can never stretch the button to the height of the screen.
+        Box(Modifier.matchParentSize()) {
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(fill.value)
+                    .background(Color.Black.copy(alpha = 0.14f)),
+            )
+        }
         Row(
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,

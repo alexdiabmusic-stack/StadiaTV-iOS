@@ -79,7 +79,8 @@ object SegmentArbiter {
         return when {
             s.source == SegmentSource.USER_CORRECTION -> 0
             s.source == SegmentSource.CHAPTERS && a.reliability == SegmentReliability.VERIFIED -> 1
-            a.reliability == SegmentReliability.LOW_CONFIDENCE -> 5
+            a.reliability == SegmentReliability.APPROXIMATE -> 6
+            a.reliability == SegmentReliability.UNVERIFIED -> 5
             s.matchQuality == SegmentMatchQuality.EXACT_EDITION || s.matchQuality == SegmentMatchQuality.DURATION_MATCHED -> 2
             agreeing >= 2 -> 3
             else -> 4

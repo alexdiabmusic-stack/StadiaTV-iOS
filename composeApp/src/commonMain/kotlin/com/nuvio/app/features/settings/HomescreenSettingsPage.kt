@@ -208,6 +208,15 @@ internal fun LazyListScope.homescreenSettingsContent(
                     isTablet = isTablet,
                     onCheckedChange = com.nuvio.app.features.watched.HomeWatchedFilter::setHideWatched,
                 )
+                SettingsGroupDivider(isTablet = isTablet)
+                val adaptiveOrder by com.nuvio.app.features.home.AdaptiveHomeSettings.enabled.collectAsStateWithLifecycle()
+                SettingsSwitchRow(
+                    title = "Adapt row order to your taste",
+                    description = "Orders the rows under Top 10, Recommended For You and Explore by how well they suit what you watch. If you arrange the rows yourself, your order always wins.",
+                    checked = adaptiveOrder,
+                    isTablet = isTablet,
+                    onCheckedChange = com.nuvio.app.features.home.AdaptiveHomeSettings::setEnabled,
+                )
             }
         }
     }

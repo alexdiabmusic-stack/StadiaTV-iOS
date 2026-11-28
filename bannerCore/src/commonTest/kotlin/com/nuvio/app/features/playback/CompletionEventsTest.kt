@@ -136,7 +136,9 @@ class SkippedOpeningCreditTest {
         t.onSample(m(2), duration, true, false, wall + 1_000) // Skip Intro: jump to 2:00
         wall += 2_000
         t.watch(m(2), m(42, 5), wall)
-        assertTrue(t.assess(m(42, 5), duration, false).completes)
+        // The viewing completed when the credits began, and stays completed.
+        assertTrue(t.isViewingComplete)
+        assertTrue(t.verdict(m(42, 5), duration, false))
     }
 
     @Test fun withoutTheCreditForTheSkippedIntroTheNarrativeCoverageIsStillHighEnoughHere_butTheCreditIsRecorded() {
@@ -166,5 +168,91 @@ class SkippedOpeningCreditTest {
         t.onSample(m(42), duration, true, false, 1_000_000L)
         t.onSample(m(44, 50), duration, true, false, 1_001_000L)
         assertEquals(0L, t.coverage.coveredIn(m(42), m(45)))
+    }
+}
+
+class CompletionLedgerRetentionTest {
+    private fun ev(index: Int, title: String = "movie:tt1") =
+        PlaybackCompletionEvent(1, title, null, "s$index", PlaybackCompletionReason.NARRATIVE_COMPLETE, 1_000L + index, 0.9, 1L, index)
+
+    @Test fun retentionNeverDropsAnEventAProviderStillHasToBeTold() {
+        val ledger = CompletionLedger(InMemoryPlaybackStateStore(), maxRetainedEvents = 3)
+        ledger.record(ev(0, "movie:a"), providers = setOf("trakt"))
+        for (i in 1..6) ledger.record(ev(0, "movie:x$i"))
+        // 7 events with a cap of 3: the undelivered one survives, the delivered-nowhere ones go first.
+        assertEquals(1, ledger.pendingFor("trakt").size)
+        assertTrue(ledger.events().size <= 4)
+    }
+
+    @Test fun aPrunedViewingCanNeverBeRecordedAgain() {
+        val ledger = CompletionLedger(InMemoryPlaybackStateStore(), maxRetainedEvents = 2)
+        ledger.record(ev(0, "movie:first"))
+        for (i in 1..5) ledger.record(ev(0, "movie:other$i"))
+        assertTrue(ledger.events().none { it.mediaKey == "movie:first" })
+        assertIs<CompletionRecord.Duplicate>(ledger.record(ev(0, "movie:first").copy(sessionId = "again")))
+        assertEquals(1, ledger.nextViewingIndex(1, "movie:first", null))
+    }
+
+    @Test fun aDeliveredEventIsNotQueuedAgainByARepeatRecord() {
+        val ledger = CompletionLedger(InMemoryPlaybackStateStore())
+        ledger.record(ev(0), providers = setOf("trakt"))
+        ledger.markSynced("trakt", ev(0).eventId)
+        ledger.record(ev(0), providers = setOf("trakt"))
+        assertTrue(ledger.pendingFor("trakt").isEmpty())
+    }
+
+    @Test fun anEventCanBeQueuedForAProviderConnectedLater() {
+        val ledger = CompletionLedger(InMemoryPlaybackStateStore())
+        ledger.record(ev(0))
+        ledger.queueFor("simkl", ev(0).eventId)
+        ledger.queueFor("simkl", ev(0).eventId)
+        assertEquals(1, ledger.pendingFor("simkl").size)
+    }
+}
+
+class CompletionDeliveryRetryTest {
+    private fun ev(index: Int = 0) =
+        PlaybackCompletionEvent(1, "movie:tt1", null, "s$index", PlaybackCompletionReason.NARRATIVE_COMPLETE, 1_000L, 0.9, 1L, index)
+
+    @Test fun aFailedDeliveryIsRetriedLaterWithGrowingDelays_andNeverDropped() {
+        val ledger = CompletionLedger(InMemoryPlaybackStateStore())
+        ledger.record(ev(), providers = setOf("letterboxd"))
+        assertEquals(1, ledger.dueFor("letterboxd", 0L).size)
+        val first = ledger.recordFailure("letterboxd", ev().eventId, nowMs = 1_000L, error = "offline")
+        assertEquals(1, first.count)
+        assertEquals(1_000L + 30_000L, first.nextAtMs)
+        assertTrue(ledger.dueFor("letterboxd", 20_000L).isEmpty())
+        assertEquals(1, ledger.dueFor("letterboxd", 40_000L).size)
+        val second = ledger.recordFailure("letterboxd", ev().eventId, nowMs = 40_000L)
+        assertEquals(40_000L + 120_000L, second.nextAtMs)
+        repeat(20) { ledger.recordFailure("letterboxd", ev().eventId, nowMs = 0L) }
+        assertEquals(86_400_000L, ledger.attemptOf("letterboxd", ev().eventId)!!.nextAtMs)
+        assertEquals(1, ledger.pendingFor("letterboxd").size)
+    }
+
+    @Test fun oneProviderFailingNeverHoldsBackAnother() {
+        val ledger = CompletionLedger(InMemoryPlaybackStateStore())
+        ledger.record(ev(), providers = setOf("letterboxd", "serializd"))
+        ledger.recordFailure("letterboxd", ev().eventId, nowMs = 1_000L)
+        assertEquals(1, ledger.dueFor("serializd", 1_001L).size)
+        ledger.markSynced("serializd", ev().eventId)
+        assertEquals(1, ledger.pendingFor("letterboxd").size)
+        assertTrue(ledger.pendingFor("serializd").isEmpty())
+    }
+
+    @Test fun aDeliveredEventForgetsItsFailures() {
+        val ledger = CompletionLedger(InMemoryPlaybackStateStore())
+        ledger.record(ev(), providers = setOf("trakt"))
+        ledger.recordFailure("trakt", ev().eventId, nowMs = 1_000L)
+        ledger.markSynced("trakt", ev().eventId)
+        assertNull(ledger.attemptOf("trakt", ev().eventId))
+    }
+
+    @Test fun theEventKeepsTheNameAndArtworkSoARetryAfterARestartCanStillDeliver() {
+        val store = InMemoryPlaybackStateStore()
+        CompletionLedger(store).record(ev().copy(title = "Heat", posterUrl = "https://img/heat.jpg"), providers = setOf("letterboxd"))
+        val reloaded = CompletionLedger(store).pendingFor("letterboxd").single()
+        assertEquals("Heat", reloaded.title)
+        assertEquals("https://img/heat.jpg", reloaded.posterUrl)
     }
 }

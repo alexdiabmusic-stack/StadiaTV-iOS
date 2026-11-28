@@ -56,7 +56,11 @@ fun SkipInterval.toPlaybackSegment(): PlaybackSegment? {
         endSeconds = endTime,
         source = source,
         confidence = confidence,
+        referenceDurationMs = referenceDurationMs,
         matchQuality = quality,
+        submissionCount = submissionCount,
+        verifiedAtMs = verifiedAtMs,
+        editionIdentity = editionIdentity,
         mediaContext = context,
     )
 }
@@ -104,6 +108,10 @@ fun PlaybackSegment.toSkipInterval(provider: String): SkipInterval? {
         provider = provider,
         confidence = confidence,
         matchQuality = matchQuality,
+        submissionCount = submissionCount,
+        referenceDurationMs = referenceDurationMs,
+        editionIdentity = editionIdentity,
+        verifiedAtMs = verifiedAtMs,
     )
 }
 

@@ -656,11 +656,12 @@ fun ActiveProfileMiniAvatar(
         profileAvatarImageUrl(profile, avatarItem)
     }
 
-    val borderColor = if (selected) {
-        tokens.colors.borderSelected
-    } else {
-        avatarColor.copy(alpha = 0.5f)
-    }
+    val borderColor = resolveProfileAvatarBorderColor(
+        selected = selected,
+        avatarColor = avatarColor,
+        selectedBorderColor = tokens.colors.borderSelected,
+        defaultIconColorOverride = iconColorOverride,
+    )
 
     Box(
         modifier = Modifier
@@ -701,3 +702,14 @@ fun ActiveProfileMiniAvatar(
         }
     }
 }
+
+/**
+ * The ring around the avatar in the tab bar: the theme's selected colour while selected (so the selection stays recognisable),
+ * and while not selected the tab bar's own icon colour when it sets one, else the avatar's colour at half strength.
+ */
+internal fun resolveProfileAvatarBorderColor(
+    selected: Boolean,
+    avatarColor: Color,
+    selectedBorderColor: Color,
+    defaultIconColorOverride: Color?,
+): Color = if (selected) selectedBorderColor else defaultIconColorOverride ?: avatarColor.copy(alpha = 0.5f)

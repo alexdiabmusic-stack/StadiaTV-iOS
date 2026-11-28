@@ -52,7 +52,7 @@ object SkipDbProvider {
     private val imdbPattern = Regex("^tt[0-9]{1,12}$")
 
     /** Reads SkipDB's answer into segments. Segments with impossible times are dropped; none left is [SegmentLookupOutcome.NoData]. */
-    fun parse(body: String, context: SegmentMediaContext): SegmentLookupOutcome {
+    fun parse(body: String, context: SegmentMediaContext, requestedDurationMs: Long? = null): SegmentLookupOutcome {
         val response = try {
             json.decodeFromString<SkipDbResponse>(body)
         } catch (cancelled: CancellationException) {
@@ -68,11 +68,11 @@ object SkipDbProvider {
             s.preview?.let { PlaybackSegmentType.NEXT_EPISODE_PREVIEW to it },
         )
         if (present.isEmpty()) return SegmentLookupOutcome.NoData
-        val usable = present.mapNotNull { (type, seg) -> seg.toPlaybackSegment(type, context) }
+        val usable = present.mapNotNull { (type, seg) -> seg.toPlaybackSegment(type, context, requestedDurationMs) }
         return if (usable.isEmpty()) SegmentLookupOutcome.Invalid("SkipDB returned only unusable timestamps") else SegmentLookupOutcome.Segments(usable)
     }
 
-    private fun SkipDbSegment.toPlaybackSegment(type: PlaybackSegmentType, context: SegmentMediaContext): PlaybackSegment? {
+    private fun SkipDbSegment.toPlaybackSegment(type: PlaybackSegmentType, context: SegmentMediaContext, requestedDurationMs: Long?): PlaybackSegment? {
         val start = startMs ?: return null
         val end = endMs ?: return null
         if (!start.isFinite() || !end.isFinite() || start < 0.0 || end <= start) return null
@@ -90,6 +90,10 @@ object SkipDbProvider {
             endMs = end.toLong(),
             source = SegmentSource.SKIPDB,
             confidence = confidence?.takeIf { it.isFinite() },
+            // SkipDB matched (or shifted) its timestamps to the duration it was asked about, so that is the length they fit.
+            referenceDurationMs = requestedDurationMs?.takeIf {
+                it > 0L && (quality == SegmentMatchQuality.DURATION_MATCHED || quality == SegmentMatchQuality.DURATION_ADJUSTED)
+            },
             matchQuality = quality,
             mediaContext = context,
         )
@@ -121,7 +125,7 @@ object SkipDbProvider {
         return try {
             val response = httpRequestRaw("GET", url, mapOf("Accept" to "application/json"), "")
             when (response.status) {
-                in 200..299 -> parse(response.body, context)
+                in 200..299 -> parse(response.body, context, durationMs)
                 404 -> SegmentLookupOutcome.NoData
                 400, 422 -> SegmentLookupOutcome.Invalid("SkipDB rejected the request (${response.status})")
                 429 -> SegmentLookupOutcome.ProviderError("SkipDB rate limit reached", retryable = true)

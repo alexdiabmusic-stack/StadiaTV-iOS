@@ -2,10 +2,14 @@ package com.nuvio.app.features.recommendations
 
 import com.nuvio.app.features.explore.EXPLICIT_KEYWORDS
 import com.nuvio.app.features.home.MetaPreview
+import com.nuvio.app.features.personalization.RecommendationRefreshPolicy
+import com.nuvio.app.features.personalization.RefreshDecision
+import com.nuvio.app.features.playback.PlaybackStateStore
 import com.nuvio.app.features.watched.watchedItemKeys
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -46,6 +50,12 @@ data class RecommendationState(
     val loaded: Boolean = false,
     /** Development builds only; null in release builds. */
     val diagnostics: RecommendationDiagnostics? = null,
+    /** How strongly each main-list title matched this profile, by preview id: what a "strong match" label is judged from. */
+    val scores: Map<String, Double> = emptyMap(),
+    /** How many titles the profile's taste was built from; a match label needs enough of them behind it. */
+    val evidenceCount: Int = 0,
+    /** True for the copy restored from the last successful build, until a fresh build replaces it. */
+    val restored: Boolean = false,
 )
 
 /** Everything the engine reads, already scoped to the active profile by the repositories that hold it. */
@@ -63,6 +73,11 @@ data class RecommendationInputs(
      * unseen: offered again in the rows, and missing from a franchise's "watched" count.
      */
     val extraWatchedMovieTmdb: Set<Int> = emptySet(),
+    /**
+     * Preference feedback that feeds taste (a reaction to a title), by "type:appId". Changing one is a real change to what the
+     * recommendations are built from, so it takes part in the refresh fingerprint.
+     */
+    val feedback: Map<String, String> = emptyMap(),
 )
 
 /** A watched film or episode, in the app's own ids. The app maps its watched items to these. */
@@ -426,7 +441,7 @@ class RecommendationBuilder(
         diag?.rows(rows)
         diag?.plan(plan, toCheck.filter { availability[it.key] != true }.map { it.name })
 
-        state(inputs.profileId, true, plan, taste, watchedTmdbKeys, completedSeriesTmdbKeys, diag)
+        state(inputs.profileId, true, plan, taste, watchedTmdbKeys, completedSeriesTmdbKeys, diag, watchedHistory.size)
     }
 
     private fun state(
@@ -437,6 +452,7 @@ class RecommendationBuilder(
         watched: Set<String>,
         completed: Set<String>,
         diag: DiagnosticsCollector?,
+        evidenceCount: Int = 0,
     ): RecommendationState = RecommendationState(
         profileId = profileId,
         isPersonal = personal,
@@ -454,6 +470,8 @@ class RecommendationBuilder(
         completedSeriesTmdbKeys = completed,
         loaded = true,
         diagnostics = diag?.result(),
+        scores = if (personal) plan.main.mapNotNull { p -> p.meta.preview?.id?.let { it to p.score } }.toMap() else emptyMap(),
+        evidenceCount = if (personal) evidenceCount else 0,
     )
 
     private fun genreFor(genre: Int, tv: Boolean): Int? = when {
@@ -515,38 +533,35 @@ class RecommendationBuilder(
 // ---------------------------------------------------------------------------------------------------- Engine
 
 /**
- * Recommended For You and the personal rows for the active profile. Builds run in the background, one at a time;
- * results are cached per profile and rebuilt only when that profile's history, watchlist or ratings change, or after
- * a few hours. A build that hits network failures never replaces a good row with an empty one. Switching profiles
- * never shows another profile's results.
+ * The rules that decide when the recommendations are rebuilt, and what is shown while they are. Builds run in the background, one
+ * at a time. A rebuild happens only for a real change in what the recommendations are built from (a value changing counts, not only
+ * a count), at most once a minute, or when the last build is hours old ([RecommendationRefreshPolicy]). The last successful result
+ * is kept per profile on the device, so a restart shows it at once and offline. A build that hits network failures never replaces a
+ * good row with an empty one, and switching profiles never shows another profile's results.
  */
-object RecommendationEngine {
-    private const val REFRESH_MS = 6L * 60 * 60 * 1000
-
-    /** Development builds collect diagnostics (shown under Settings › Advanced › Debug logs). */
+class RecommendationCoordinator(
+    private val scope: CoroutineScope,
+    private val clock: () -> Long,
+    private val minRefreshIntervalMs: Long = 60_000L,
+    private val maxAgeMs: Long = 6L * 60 * 60 * 1000,
+) {
+    /** The metadata provider; set once by the host app (the core has no network of its own). */
+    var data: RecommendationData? = null
+    /** Where the last successful result of each profile is kept; none means nothing is kept. */
+    var store: PlaybackStateStore? = null
     var diagnosticsEnabled: Boolean = false
 
-    /** The metadata provider; set once by the host app with [install] (the core has no network of its own). */
-    var data: RecommendationData? = null
-        private set
+    private class Cached(val fingerprint: Long, val builtAtMs: Long, val state: RecommendationState)
 
-    /** Connects the engine to a metadata provider. Safe to call repeatedly; the first provider stays until replaced. */
-    fun install(provider: RecommendationData, diagnostics: Boolean = false) {
-        data = provider
-        diagnosticsEnabled = diagnostics
-    }
-
-    private fun nowMs(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
-
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow(RecommendationState())
     val state: StateFlow<RecommendationState> = _state.asStateFlow()
 
     private val lock = Mutex()
-    private val byProfile = HashMap<Int, Triple<String, Long, RecommendationState>>()
+    private val byProfile = HashMap<Int, Cached>()
     private val cacheEvents = ArrayList<String>()
     private var job: Job? = null
     private var jobKey: String? = null
+    private var waiting: Job? = null
 
     /** What changed in the cache recently (diagnostics). */
     fun cacheLog(): List<String> = cacheEvents.toList()
@@ -557,52 +572,112 @@ object RecommendationEngine {
         if (cacheEvents.size > 40) cacheEvents.removeAt(0)
     }
 
-    /** A fingerprint of what the recommendations depend on, so unchanged history doesn't trigger a rebuild. */
-    fun signature(inputs: RecommendationInputs): String = listOf(
-        inputs.watched.size, inputs.watched.maxOfOrNull { it.markedAtEpochMs } ?: 0L, inputs.fullyWatchedSeriesKeys.size,
-        inputs.progress.size, inputs.progress.maxOfOrNull { it.lastUpdatedEpochMs } ?: 0L,
-        inputs.saved.size, inputs.saved.maxOfOrNull { it.savedAtEpochMs } ?: 0L, inputs.ratings.hashCode(),
-        inputs.extraWatchedMovieTmdb.size, inputs.extraWatchedMovieTmdb.hashCode(),
-    ).joinToString("|")
+    /**
+     * A fingerprint of everything the recommendations are built from. It changes when a value changes (a rating from 7 to 9 with
+     * the same number of titles), not only when a count does, and does not depend on the order things are listed in.
+     */
+    fun fingerprint(inputs: RecommendationInputs): Long {
+        val watched = HashSet<String>(inputs.watched.size + inputs.progress.size + inputs.fullyWatchedSeriesKeys.size)
+        inputs.watched.forEach { watched += "w:${it.type}:${it.id}:${it.season}:${it.episode}:${it.markedAtEpochMs}" }
+        inputs.fullyWatchedSeriesKeys.forEach { watched += "s:$it" }
+        // Progress moves with every second of playback; what changes the recommendations is finishing, or getting a good way in.
+        inputs.progress.forEach {
+            watched += "p:${it.parentMetaType}:${it.parentMetaId}:${it.seasonNumber}:${it.episodeNumber}:${it.isCompleted}:${((it.progressPercent ?: 0f) / 10f).toInt()}"
+        }
+        inputs.extraWatchedMovieTmdb.forEach { watched += "x:$it" }
+        val saved = inputs.saved.mapTo(HashSet()) { "${it.type}:${it.id}:${it.savedAtEpochMs}" }
+        return RecommendationRefreshPolicy.fingerprint(
+            profileId = inputs.profileId,
+            ratings = inputs.ratings.mapValues { it.value.toDouble() },
+            watchedKeys = watched,
+            watchlistKeys = saved,
+            feedback = inputs.feedback,
+        )
+    }
 
     fun refresh(inputs: RecommendationInputs, force: Boolean = false) {
         val source = data ?: return
-        val signature = signature(inputs)
-        val key = "${inputs.profileId}#$signature"
+        val fingerprint = fingerprint(inputs)
         scope.launch {
-            val cached = lock.withLock { byProfile[inputs.profileId] }
-            if (_state.value.profileId != inputs.profileId) {
-                _state.value = cached?.third ?: RecommendationState(profileId = inputs.profileId)
-                log("profile ${inputs.profileId}: ${if (cached != null) "showing cached results" else "nothing cached yet"}")
+            val profileId = inputs.profileId
+            var cached = lock.withLock { byProfile[profileId] }
+            if (cached == null) {
+                // The last successful result of this profile, from the device: shown at once, and judged by the same rules as a built one.
+                cached = restore(profileId)?.also { restored -> lock.withLock { byProfile[profileId] = restored } }
+                if (cached != null) log("profile $profileId: restored the last successful result")
             }
-            val now = nowMs()
-            if (!force && cached != null && cached.first == signature && now - cached.second < REFRESH_MS) {
-                log("profile ${inputs.profileId}: cache still valid")
-                return@launch
+            if (_state.value.profileId != profileId) {
+                _state.value = cached?.state ?: RecommendationState(profileId = profileId)
+                log("profile $profileId: ${if (cached != null) "showing cached results" else "nothing cached yet"}")
             }
+            val now = clock()
+            val decision = if (force) RefreshDecision.REFRESH else RecommendationRefreshPolicy.decide(
+                previous = cached?.fingerprint, current = fingerprint, lastRefreshMs = cached?.builtAtMs, nowMs = now,
+                minIntervalMs = minRefreshIntervalMs, cacheMaxAgeMs = maxAgeMs,
+            )
+            when (decision) {
+                RefreshDecision.SKIP_UNCHANGED -> {
+                    lock.withLock { waiting?.cancel(); waiting = null }
+                    log("profile $profileId: cache still valid")
+                    return@launch
+                }
+                RefreshDecision.WAIT_DEBOUNCE -> {
+                    // Something changed a moment after the last build: ask again once the interval has passed, with the newest inputs.
+                    val wait = (minRefreshIntervalMs - (now - (cached?.builtAtMs ?: now))).coerceAtLeast(1L)
+                    lock.withLock {
+                        waiting?.cancel()
+                        waiting = scope.launch {
+                            delay(wait)
+                            refresh(inputs)
+                        }
+                    }
+                    log("profile $profileId: changed again within the minimum interval; rebuilding in ${wait / 1000}s")
+                    return@launch
+                }
+                RefreshDecision.REFRESH -> lock.withLock { waiting?.cancel(); waiting = null }
+            }
+            val key = "$profileId#$fingerprint"
             lock.withLock {
                 if (job?.isActive == true && jobKey == key) return@launch
                 job?.cancel()
                 jobKey = key
                 log(
                     when {
-                        cached == null -> "profile ${inputs.profileId}: first build"
-                        cached.first != signature -> "profile ${inputs.profileId}: history, watchlist or ratings changed; rebuilding"
-                        else -> "profile ${inputs.profileId}: cache expired; rebuilding"
+                        cached == null -> "profile $profileId: first build"
+                        cached.fingerprint != fingerprint -> "profile $profileId: history, watchlist, ratings or feedback changed; rebuilding"
+                        else -> "profile $profileId: cache expired; rebuilding"
                     },
                 )
                 job = scope.launch {
                     val failuresBefore = source.failureCount
                     val built = runCatching {
-                        RecommendationBuilder(source, withDiagnostics = diagnosticsEnabled).build(inputs, nowMs())
+                        RecommendationBuilder(source, withDiagnostics = diagnosticsEnabled).build(inputs, clock())
                     }.getOrNull() ?: return@launch
                     val networkTrouble = source.failureCount > failuresBefore
-                    val result = if (networkTrouble && cached != null) keepGood(cached.third, built) else built
-                    if (networkTrouble) log("profile ${inputs.profileId}: some requests failed; kept earlier rows where the new ones came back empty")
-                    lock.withLock { byProfile[inputs.profileId] = Triple(signature, nowMs(), result) }
-                    if (_state.value.profileId == inputs.profileId || _state.value.profileId == null) _state.value = result
+                    val result = if (networkTrouble && cached != null) keepGood(cached.state, built) else built
+                    if (networkTrouble) log("profile $profileId: some requests failed; kept earlier rows where the new ones came back empty")
+                    val builtAt = clock()
+                    lock.withLock { byProfile[profileId] = Cached(fingerprint, builtAt, result) }
+                    persist(profileId, fingerprint, builtAt, result)
+                    if (_state.value.profileId == profileId || _state.value.profileId == null) _state.value = result
                 }
             }
+        }
+    }
+
+    /** The profile's last successful result from the device, or null. Never for another profile. */
+    private fun restore(profileId: Int): Cached? {
+        val text = runCatching { store?.get(RecommendationSnapshots.STORE, RecommendationSnapshots.key(profileId)) }.getOrNull()
+        val restored = RecommendationSnapshots.decode(text, profileId) ?: return null
+        return Cached(restored.fingerprint, restored.builtAtMs, restored.state)
+    }
+
+    /** Kept only when the build produced something: an empty answer never replaces a good one. */
+    private fun persist(profileId: Int, fingerprint: Long, builtAtMs: Long, state: RecommendationState) {
+        val target = store ?: return
+        if (!state.loaded || (state.items.isEmpty() && state.rows.isEmpty())) return
+        runCatching {
+            target.put(RecommendationSnapshots.STORE, RecommendationSnapshots.key(profileId), RecommendationSnapshots.encode(profileId, fingerprint, builtAtMs, state))
         }
     }
 
@@ -613,4 +688,44 @@ object RecommendationEngine {
         val rows = new.rows + old.rows.filter { it.kind !in newKinds }
         return new.copy(items = items, rows = rows, prominentRows = maxOf(new.prominentRows, minOf(old.prominentRows, rows.size)))
     }
+}
+
+/**
+ * Recommended For You and the personal rows for the active profile: the app's one [RecommendationCoordinator].
+ */
+object RecommendationEngine {
+    /** Development builds collect diagnostics (shown under Settings › Advanced › Debug logs). */
+    var diagnosticsEnabled: Boolean
+        get() = coordinator.diagnosticsEnabled
+        set(value) { coordinator.diagnosticsEnabled = value }
+
+    private fun nowMs(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
+
+    private val coordinator = RecommendationCoordinator(CoroutineScope(SupervisorJob() + Dispatchers.Default), ::nowMs)
+
+    /** The metadata provider; set once by the host app with [install] (the core has no network of its own). */
+    val data: RecommendationData? get() = coordinator.data
+
+    /**
+     * Connects the engine to a metadata provider, and to the place the last successful result of each profile is kept. Safe to
+     * call repeatedly; the first provider stays until replaced.
+     */
+    fun install(provider: RecommendationData, diagnostics: Boolean = false, store: PlaybackStateStore? = null) {
+        coordinator.data = provider
+        coordinator.diagnosticsEnabled = diagnostics
+        if (store != null) coordinator.store = store
+    }
+
+    val state: StateFlow<RecommendationState> get() = coordinator.state
+
+    /** What changed in the cache recently (diagnostics). */
+    fun cacheLog(): List<String> = coordinator.cacheLog()
+
+    /** A fingerprint of what the recommendations depend on, so unchanged history doesn't trigger a rebuild. */
+    fun signature(inputs: RecommendationInputs): String = coordinator.fingerprint(inputs).toString()
+
+    fun refresh(inputs: RecommendationInputs, force: Boolean = false) = coordinator.refresh(inputs, force)
+
+    /** After a build that hit failures: keep the earlier main list and rows wherever the new ones came back empty. */
+    fun keepGood(old: RecommendationState, new: RecommendationState): RecommendationState = coordinator.keepGood(old, new)
 }

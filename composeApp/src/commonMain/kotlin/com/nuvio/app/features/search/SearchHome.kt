@@ -1,5 +1,8 @@
 package com.nuvio.app.features.search
 
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.microgenre_browse_title
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import com.nuvio.app.features.home.components.HomeTop10Row
 import com.nuvio.app.features.explore.ExploreBrowserScreen
@@ -8,6 +11,7 @@ import com.nuvio.app.features.explore.ExploreCollectionCard
 import com.nuvio.app.features.explore.ExploreCollectionScreen
 import com.nuvio.app.features.explore.ExploreSelection
 import com.nuvio.app.features.recommendations.RecommendationEngine
+import com.nuvio.app.features.recommendations.forProfile
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.width
@@ -92,6 +96,8 @@ internal sealed interface SearchPage {
     data class Genre(val index: Int) : SearchPage
     data object Decades : SearchPage
     data class People(val directors: Boolean) : SearchPage
+    /** One microgenre: a category with its own titles ("Clever Heist Movies"). */
+    data class Microgenre(val id: String) : SearchPage
 }
 
 internal fun SearchPage.title(): String = when (this) {
@@ -102,6 +108,7 @@ internal fun SearchPage.title(): String = when (this) {
     is SearchPage.Genre -> SEARCH_GENRES.getOrNull(index)?.name.orEmpty()
     SearchPage.Decades -> "Decades"
     is SearchPage.People -> if (directors) "Directors" else "Actors"
+    is SearchPage.Microgenre -> com.nuvio.app.features.discovery.MicrogenreCatalog.find(id)?.title.orEmpty()
 }
 
 private fun movieAndSeries(title: String, movie: BrowseSpec?, tv: BrowseSpec?) =
@@ -133,7 +140,8 @@ internal fun LazyListScope.searchHomeSections(
     }
     item(key = "sh-collections") {
         // The same collections and cards as Home (this profile's selection for the week).
-        val taste = RecommendationEngine.state.collectAsState().value.taste
+        val taste = RecommendationEngine.state.collectAsState().value
+            .forProfile(com.nuvio.app.features.profiles.ProfileRepository.activeProfileId).taste
         val picks = remember(taste.genres.keys) { ExploreSelection.forHomeToday(taste, com.nuvio.app.features.watchprogress.CurrentDateProvider.todayIsoDate()) }
         NuvioShelfSection(
             title = "Explore Collections",
@@ -146,6 +154,27 @@ internal fun LazyListScope.searchHomeSections(
             key = { it.id },
         ) { collection ->
             ExploreCollectionCard(collection, 250.dp, onClick = { onOpen(SearchPage.Explore(collection.id)) })
+        }
+    }
+    item(key = "sh-microgenres") {
+        // Categories with real titles behind them, the ones this profile's taste leans towards first; hidden until there are enough.
+        val taste = RecommendationEngine.state.collectAsState().value
+            .forProfile(com.nuvio.app.features.profiles.ProfileRepository.activeProfileId).taste
+        val month = remember { com.nuvio.app.features.watchprogress.CurrentDateProvider.todayIsoDate().drop(5).take(2).toIntOrNull() ?: 1 }
+        val shelves by produceState<List<com.nuvio.app.features.discovery.MicrogenreShelf>?>(null, taste.genres.keys) {
+            value = com.nuvio.app.features.discovery.MicrogenreRepository.visible(taste.genres, month)
+        }
+        val categories = shelves.orEmpty()
+        if (categories.size >= 3) {
+            NuvioShelfSection(
+                title = stringResource(Res.string.microgenre_browse_title),
+                entries = categories.map { it.def },
+                modifier = Modifier.padding(bottom = SECTION_GAP),
+                headerHorizontalPadding = 16.dp,
+                rowContentPadding = PaddingValues(horizontal = 16.dp),
+                itemSpacing = 12.dp,
+                key = { it.id },
+            ) { def -> MicrogenreCard(def, onClick = { onOpen(SearchPage.Microgenre(def.id)) }) }
         }
     }
     item(key = "sh-browse") {
@@ -260,6 +289,7 @@ internal fun SearchBrowsePage(
             }
             SearchPage.Decades -> DecadeHubContent(onOpen, onPosterClick, onPosterLongClick)
             is SearchPage.People -> PeopleContent(page.directors, onPersonClick)
+            is SearchPage.Microgenre -> MicrogenrePageContent(page.id, watchedKeys, fullyWatchedSeriesKeys, onPosterClick, onPosterLongClick)
         }
     }
 }

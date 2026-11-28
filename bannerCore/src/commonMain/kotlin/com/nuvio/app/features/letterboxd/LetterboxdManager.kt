@@ -404,6 +404,26 @@ class LetterboxdManager(
         }
     }
 
+    /**
+     * A film the shared completion policy has finished. [viewingKey] is the policy's id for this viewing, so the same viewing is one
+     * diary entry however many times it is delivered (a retry, a restart). Used instead of [playbackSample] while the policy decides.
+     * Returns true once the viewing is handed to the sync engine, which keeps it and retries it on its own.
+     */
+    suspend fun onSharedCompletion(
+        profileId: Int, tmdbId: Int, title: String, posterUrl: String?, viewingKey: String, completedAtMs: Long, watchedFraction: Double, playerReportedEnd: Boolean,
+    ): Boolean {
+        if (accounts.value[profileId] == null || tmdbId <= 0) return false
+        val completion = LetterboxdCompletion(
+            sessionId = viewingKey, profileId = profileId, tmdbId = tmdbId, title = title, completedAtMs = completedAtMs,
+            reason = if (playerReportedEnd) LetterboxdCompletionReason.PlayerReportedEnd else LetterboxdCompletionReason.ThresholdReached,
+            watchedFraction = watchedFraction,
+        )
+        val viewing = engine.onCompletion(completion, posterUrl, isFavorite(profileId, tmdbId))
+        _finished.emit(viewing)
+        engine.processPending()
+        return true
+    }
+
     private fun newTracker(profileId: Int, tmdbId: Int, title: String, threshold: Double, fresh: Boolean = false) =
         LetterboxdPlaybackTracker(
             sessionId = newId(), profileId = profileId, tmdbId = tmdbId, title = title,

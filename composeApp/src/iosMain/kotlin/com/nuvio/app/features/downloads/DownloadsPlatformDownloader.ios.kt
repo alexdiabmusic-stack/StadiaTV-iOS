@@ -28,6 +28,9 @@ import platform.Foundation.NSURLSessionDownloadTaskResumeData
 import platform.Foundation.dataWithContentsOfFile
 import platform.Foundation.writeToFile
 import platform.Foundation.NSOperationQueue
+import platform.Foundation.NSPropertyListImmutable
+import platform.Foundation.NSPropertyListSerialization
+import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
 import platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData
 import platform.Foundation.NSURLSession
@@ -319,8 +322,8 @@ private class IosBackgroundDownloadCoordinatorImpl : NSObject(), NSURLSessionDow
         task.cancelByProducingResumeData { resumeData ->
             dispatch_async(dispatch_get_main_queue()) {
                 if (pendingPauses[downloadId] === pending) pendingPauses.remove(downloadId)
-                if (resumeData != null && !pending.discard) {
-                    writeResumeData(fileName, resumeData)
+                if (resumeData != null) {
+                    if (pending.discard) removeSystemPartialFile(resumeData) else writeResumeData(fileName, resumeData)
                 }
                 pending.deferredStart?.invoke()
             }
@@ -331,6 +334,8 @@ private class IosBackgroundDownloadCoordinatorImpl : NSObject(), NSURLSessionDow
         pendingPauses.values
             .filter { it.fileName == fileName }
             .forEach { it.discard = true }
+        // A pause that already saved its resume data left the system's partial file behind too; it goes with the data.
+        NSData.dataWithContentsOfFile(resumeDataPath(fileName))?.let(::removeSystemPartialFile)
         removePathIfExists(resumeDataPath(fileName))
     }
 
@@ -651,6 +656,29 @@ private fun resumeDataPath(fileName: String): String =
 @OptIn(ExperimentalForeignApi::class)
 private fun writeResumeData(fileName: String, data: NSData) {
     data.writeToFile(resumeDataPath(fileName), atomically = true)
+}
+
+/**
+ * Cancelling a transfer with resume data makes the system keep the bytes so far in a temporary file named inside that data. When
+ * the resume data is thrown away on purpose (the download was deleted, or an automatic download was switched off) nothing else
+ * would ever remove the file, and a multi-gigabyte partial would sit in the app's storage until the system cleaned it up.
+ */
+@OptIn(ExperimentalForeignApi::class)
+private fun removeSystemPartialFile(resumeData: NSData) {
+    val root = NSPropertyListSerialization.propertyListWithData(resumeData, NSPropertyListImmutable, null, null) ?: return
+    val temporaryDirectory = NSTemporaryDirectory().trimEnd('/')
+    val names = LinkedHashSet<String>()
+    // The resume data is an archive whose strings include the partial file's name; only that kind of name is ever removed here.
+    fun scan(node: Any?) {
+        when (node) {
+            is String -> node.substringAfterLast('/').takeIf { it.startsWith("CFNetworkDownload_") && it.endsWith(".tmp") }
+                ?.let { names += it }
+            is Map<*, *> -> node.values.forEach(::scan)
+            is List<*> -> node.forEach(::scan)
+        }
+    }
+    scan(root)
+    names.forEach { removePathIfExists("$temporaryDirectory/$it") }
 }
 
 @OptIn(ExperimentalForeignApi::class)

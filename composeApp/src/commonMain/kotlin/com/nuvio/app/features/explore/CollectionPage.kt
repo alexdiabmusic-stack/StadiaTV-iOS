@@ -80,6 +80,7 @@ import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.components.PosterGridSkeletonRow
 import com.nuvio.app.features.library.LibraryRepository
 import com.nuvio.app.features.recommendations.RecommendationEngine
+import com.nuvio.app.features.recommendations.forProfile
 import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watching.application.WatchingState
 import kotlinx.coroutines.launch
@@ -116,7 +117,8 @@ fun ExploreCollectionScreen(
 
     val watchedState by remember { WatchedRepository.ensureLoaded(); WatchedRepository.uiState }.collectAsState()
     val fullyWatched by WatchedRepository.fullyWatchedSeriesKeys.collectAsState()
-    val personal by RecommendationEngine.state.collectAsState()
+    val rawPersonal by RecommendationEngine.state.collectAsState()
+    val personal = rawPersonal.forProfile(com.nuvio.app.features.profiles.ProfileRepository.activeProfileId)
     val library by LibraryRepository.uiState.collectAsState()
     val watchedKeys = remember(watchedState.watchedKeys, personal.watchedTmdbKeys) { watchedState.watchedKeys + personal.watchedTmdbKeys }
     val completedKeys = remember(fullyWatched, personal.completedSeriesTmdbKeys) { fullyWatched + personal.completedSeriesTmdbKeys }

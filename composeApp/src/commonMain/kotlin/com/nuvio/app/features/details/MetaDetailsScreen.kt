@@ -1301,6 +1301,7 @@ fun MetaDetailsScreen(
                                                 onHeightChanged = { heroHeightPx.intValue = it },
                                                 actions = if (isSectionEnabled(MetaScreenSectionKey.ACTIONS)) {
                                                     {
+                                                      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                                         TabletDetailHeroActions(
                                                             playLabel = playButtonLabel,
                                                             playEnabled = isPrimaryPlayEnabled,
@@ -1320,6 +1321,12 @@ fun MetaDetailsScreen(
                                                             userRating = titleUserRating,
                                                             onRateClick = openTitleRating,
                                                         )
+                                                        com.nuvio.app.features.reminders.UpcomingReleaseChip(meta)
+                                                        com.nuvio.app.features.recommendations.TitleFeedbackSection(
+                                                            type = meta.type, id = meta.id, name = meta.name,
+                                                            year = meta.releaseInfo?.trim()?.take(4)?.toIntOrNull(),
+                                                        )
+                                                      }
                                                     }
                                                 } else {
                                                     null
@@ -2557,6 +2564,7 @@ private fun ConfiguredMetaSections(
     fun RenderSection(key: MetaScreenSectionKey, showHeader: Boolean = true) {
         when (key) {
             MetaScreenSectionKey.ACTIONS -> {
+              Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 DetailActions(
                     playLabel = playButtonLabel,
                     playEnabled = isPrimaryPlayEnabled,
@@ -2580,6 +2588,14 @@ private fun ConfiguredMetaSections(
                         { onTrailerClick(trailer) }
                     },
                 )
+                // A release still to come (a new season or episode, a film's date): what it is, when, and a reminder for it.
+                com.nuvio.app.features.reminders.UpcomingReleaseChip(meta)
+                // How well this suits the profile and why (only when the engine picked it), and the profile's own feedback.
+                com.nuvio.app.features.recommendations.TitleFeedbackSection(
+                    type = meta.type, id = meta.id, name = meta.name,
+                    year = meta.releaseInfo?.trim()?.take(4)?.toIntOrNull(),
+                )
+              }
             }
             MetaScreenSectionKey.OVERVIEW -> {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

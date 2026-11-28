@@ -107,6 +107,9 @@ class PreferenceFeedbackStore(private val store: PlaybackStateStore, private val
     }
 
     fun reactionFor(profileId: Int, mediaKey: String): PreferenceReaction? = load(profileId)[mediaKey]?.reaction
+
+    /** Every reaction this profile has made, newest changes carrying their time; what feeds taste. */
+    fun reactions(profileId: Int): List<FeedbackEntry> = load(profileId).values.filter { it.reaction != null }.sortedBy { it.mediaKey }
     fun isSuppressed(profileId: Int, mediaKey: String): Boolean = load(profileId)[mediaKey]?.notInterested == true
     fun suppressedKeys(profileId: Int): Set<String> = load(profileId).values.filter { it.notInterested }.map { it.mediaKey }.toSet()
 
@@ -327,6 +330,55 @@ object AdaptiveHomeOrder {
 
     /** While the viewer is scrolling the order does not change; the new order waits until they stop. */
     fun <T> keepWhileScrolling(current: List<T>, proposed: List<T>, isScrolling: Boolean): List<T> = if (isScrolling) current else proposed
+
+    /**
+     * The row ids in the order to show them. With a manual order, or adaptive ordering off, this is [order] unchanged. While the
+     * viewer scrolls, the order they last saw is kept (a row that has gone leaves it, a new row joins at its proposed place), so
+     * nothing moves under their finger; the new order is used once they stop.
+     */
+    fun orderIds(
+        rows: List<HomeRowEntry>,
+        previous: List<String>,
+        adaptiveEnabled: Boolean,
+        userCustomizedOrder: Boolean,
+        isScrolling: Boolean,
+    ): List<String> {
+        val proposed = order(rows, adaptiveEnabled, userCustomizedOrder).map { it.id }
+        if (!isScrolling || previous.isEmpty()) return proposed
+        val kept = previous.filter { it in proposed }
+        val keptSet = kept.toSet()
+        return keepWhileScrolling(kept + proposed.filter { it !in keptSet }, proposed, isScrolling)
+    }
+}
+
+/**
+ * Which titles the hero carousel showed on which days, per profile, so "shown recently" can lower a title's rank. Today's own
+ * picks are not counted against themselves: until the day changes, asking again gives the same answer, so Home does not shuffle
+ * its hero while it is open. Kept to the last [LIMIT] titles.
+ */
+class HeroHistory(private val store: PlaybackStateStore, private val storeName: String = "hero_history") {
+    @Serializable
+    private data class Stored(val day: Long = 0L, val today: List<String> = emptyList(), val recent: List<String> = emptyList())
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private fun load(profileId: Int): Stored =
+        store.get(storeName, "p$profileId")?.let { runCatching { json.decodeFromString(Stored.serializer(), it) }.getOrNull() } ?: Stored()
+
+    /** The titles shown on earlier days: what [HeroSelector] should rank lower. */
+    fun recentlyShown(profileId: Int, dayEpoch: Long): Set<String> {
+        val stored = load(profileId)
+        return if (stored.day == dayEpoch) stored.recent.toSet() else (stored.today + stored.recent).distinct().take(LIMIT).toSet()
+    }
+
+    /** Remembers what the carousel shows today. Safe to call again with a different selection the same day. */
+    fun record(profileId: Int, dayEpoch: Long, shown: List<String>) {
+        val stored = load(profileId)
+        val recent = if (stored.day == dayEpoch) stored.recent else (stored.today + stored.recent).distinct().take(LIMIT)
+        store.put(storeName, "p$profileId", json.encodeToString(Stored.serializer(), Stored(dayEpoch, shown.distinct(), recent)))
+    }
+
+    private companion object { const val LIMIT = 24 }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

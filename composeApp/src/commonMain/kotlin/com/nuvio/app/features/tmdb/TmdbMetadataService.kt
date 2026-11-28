@@ -1,5 +1,6 @@
 package com.nuvio.app.features.tmdb
 
+import com.nuvio.app.features.personalization.ArtworkKind
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.addons.httpGetText
 import com.nuvio.app.features.details.MetaCompany
@@ -119,7 +120,7 @@ object TmdbMetadataService {
                     query = mapOf("include_image_language" to tmdbImageLanguages(normalizedLanguage)),
                 ) ?: return@withPermit null
                 val backdrop = buildImageUrl(
-                    images.backdrops.selectBestLocalizedImagePath(normalizedLanguage),
+                    images.backdrops.selectBestLocalizedImagePath(normalizedLanguage, ArtworkKind.BACKDROP, "$tmdbId:$mediaType"),
                     "w1280",
                 )
                 backdropCacheMutex.withLock {

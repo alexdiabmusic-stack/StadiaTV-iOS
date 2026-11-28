@@ -103,4 +103,39 @@ class TmdbImagesTest {
             (logos + TmdbImage("/textless.png", null)).selectTitleLogoPath("en-US", "id", preferOriginal = false),
         )
     }
+
+    @Test
+    fun withinTheBestLanguageTheLargerBetterRatedBackdropWins() {
+        val images = listOf(
+            TmdbImage("/low.jpg", "en", width = 1280, height = 720, voteAverage = 5.0, voteCount = 2),
+            TmdbImage("/best.jpg", "en", width = 3840, height = 2160, voteAverage = 6.1, voteCount = 40),
+            // Another language never wins on size alone: the language rules still decide which images are eligible.
+            TmdbImage("/french.jpg", "fr", width = 3840, height = 2160, voteAverage = 9.0, voteCount = 500),
+        )
+        assertEquals("/best.jpg", images.selectBestLocalizedImagePath("en"))
+    }
+
+    @Test
+    fun aBackdropOfTheWrongShapeIsNotChosenJustForBeingBig() {
+        val images = listOf(
+            TmdbImage("/square.jpg", "en", width = 4000, height = 4000, voteAverage = 9.0, voteCount = 900),
+            TmdbImage("/wide.jpg", "en", width = 1920, height = 1080, voteAverage = 5.0, voteCount = 3),
+        )
+        assertEquals("/wide.jpg", images.selectBestLocalizedImagePath("en"))
+    }
+
+    @Test
+    fun imagesWithoutSizesKeepTheOrderTmdbGaveThem() {
+        val images = listOf(TmdbImage("/first.jpg", "en"), TmdbImage("/second.jpg", "en"))
+        assertEquals("/first.jpg", images.selectBestLocalizedImagePath("en"))
+    }
+
+    @Test
+    fun logosOfTheSameLanguageAreToldApartByResolutionAndVotes() {
+        val logos = listOf(
+            TmdbImage("/small.png", "en", width = 300, height = 100, voteAverage = 5.0, voteCount = 1),
+            TmdbImage("/large.png", "en", width = 1600, height = 500, voteAverage = 5.5, voteCount = 20),
+        )
+        assertEquals("/large.png", logos.selectTitleLogoPath("en-US", originalLanguage = null, preferOriginal = false))
+    }
 }

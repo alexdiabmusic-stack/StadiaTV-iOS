@@ -10,6 +10,8 @@ import com.nuvio.app.features.smartdownloads.DownloadQuality
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.smart_downloads_count
 import nuvio.composeapp.generated.resources.smart_downloads_delete_all
+import nuvio.composeapp.generated.resources.smart_downloads_for_you_description
+import nuvio.composeapp.generated.resources.smart_downloads_for_you_title
 import nuvio.composeapp.generated.resources.smart_downloads_delete_automatic
 import nuvio.composeapp.generated.resources.smart_downloads_delete_description
 import nuvio.composeapp.generated.resources.smart_downloads_delete_never
@@ -34,7 +36,7 @@ private val StorageLimitChoicesGb = listOf(2, 5, 10, 25, 0)
 
 /**
  * Smart Downloads. Download Next Episode is the one switch; the limit and quality sit beneath it, and what happens to finished
- * episodes and how many to keep ready are the two advanced choices. Downloads for You has no control here until it is wired.
+ * episodes and how many to keep ready are the two advanced choices. Downloads for You is the second switch.
  */
 internal fun LazyListScope.smartDownloadsSettingsContent(isTablet: Boolean) {
     item {
@@ -53,6 +55,14 @@ internal fun LazyListScope.smartDownloadsSettingsContent(isTablet: Boolean) {
                     checked = settings.nextEpisodeEnabled,
                     isTablet = isTablet,
                     onCheckedChange = SmartDownloadsSettingsRepository::setNextEpisodeEnabled,
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.smart_downloads_for_you_title),
+                    description = stringResource(Res.string.smart_downloads_for_you_description),
+                    checked = settings.forYouEnabled,
+                    isTablet = isTablet,
+                    onCheckedChange = SmartDownloadsSettingsRepository::setForYouEnabled,
                 )
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsChipRow(

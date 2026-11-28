@@ -6,7 +6,15 @@ import com.nuvio.app.features.home.MetaPreview
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import com.nuvio.app.features.playback.PostPlayWindow
+import com.nuvio.app.features.player.skip.MoviePostPlayPanel
+import com.nuvio.app.features.player.skip.PostPlayWindowMargin
+import com.nuvio.app.features.recommendations.PreferenceFeedbackRepository
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
@@ -169,13 +177,37 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     val cameraBand = LocalCameraBand.current?.takeIf {
         fold == null && !isInPip && (partyPanelInset > 0.dp || resizeMode == PlayerResizeMode.Fit)
     }
-    val videoModifier = when {
+    // The reduced credits window needs the whole screen to itself; on a fold or behind a camera band the old card is used instead.
+    val postPlayWindowSupported = fold == null && cameraBand == null && !isInPip && !isMiniPresentation
+    val cinematic = postPlayWindowSupported && postPlayCinematicActive
+    val windowProgress = animateFloatAsState(
+        targetValue = if (cinematic) 1f else 0f,
+        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+        label = "postPlayWindow",
+    )
+    val windowMarginPx = with(androidx.compose.ui.platform.LocalDensity.current) { PostPlayWindowMargin.roundToPx() }
+    val baseVideoModifier = when {
         fold != null -> Modifier.fillMaxWidth().height(fold.top)
         cameraBand != null -> Modifier.fillMaxSize().padding(top = cameraBand.top, bottom = cameraBand.bottom)
         else -> Modifier.fillMaxSize()
     }
+    // The same video surface, resized: at rest this changes nothing, and the progress is read while laying out so the animation
+    // does not recompose the player.
+    val videoModifier = baseVideoModifier.layout { measurable, constraints ->
+        val w = constraints.maxWidth
+        val h = constraints.maxHeight
+        val progress = windowProgress.value
+        if (progress <= 0f || w <= 0 || h <= 0) {
+            val placeable = measurable.measure(constraints)
+            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        } else {
+            val target = PostPlayWindow.lerp(w, h, PostPlayWindow.rect(w, h, windowMarginPx), progress)
+            val placeable = measurable.measure(Constraints.fixed(target.width.coerceAtLeast(1), target.height.coerceAtLeast(1)))
+            layout(w, h) { placeable.place(target.left, target.top) }
+        }
+    }
     val panelModifier = if (fold != null) Modifier.fillMaxSize().padding(top = fold.bottom) else Modifier.fillMaxSize()
-    val playbackGesturesEnabled = initialLoadCompleted && errorMessage == null
+    val playbackGesturesEnabled = initialLoadCompleted && errorMessage == null && !cinematic
 
     LaunchedEffect(activeSourceUrl, activeSourceAudioUrl, activeSourceHeaders, activeTorrentInfoHash) {
         val resolvingSourceUrl = activeSourceUrl
@@ -260,6 +292,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             .padding(end = partyPanelInset)
             .clipToBounds()
             .onSizeChanged { layoutSize = it }
+            .observeViewerInput { UnattendedViewing.noteInteraction() }
             .playerKeyboardShortcuts(
                 focusRequester = keyboardFocusRequester,
                 enabledState = keyboardShortcutsEnabled,
@@ -343,7 +376,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     playWhenReady = shouldPlay,
                     initialPositionMs = activeInitialPositionMs.takeIf { it > 0L },
                     initialPositionRequestKey = initialPositionRequestKey,
-                    resizeMode = if (partyPanelInset > 0.dp) PlayerResizeMode.Fit else resizeMode,
+                    resizeMode = if (partyPanelInset > 0.dp || cinematic) PlayerResizeMode.Fit else resizeMode,
                     playbackEngine = playbackEngineOverride ?: resolvedAutoEngine,
                     animeContent = animeContentState.value,
                     onInitialPositionHandled = { key, handled ->
@@ -390,7 +423,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
 
         if (!isMiniPresentation) {
         AnimatedVisibility(
-            visible = playerSettingsUiState.pauseOverlayEnabled && pausedOverlayVisible && !controlsVisible && !playerControlsLocked && fold == null,
+            visible = playerSettingsUiState.pauseOverlayEnabled && pausedOverlayVisible && !controlsVisible && !playerControlsLocked && fold == null && !cinematic,
             enter = fadeIn(animationSpec = tween(durationMillis = 220)),
             exit = fadeOut(animationSpec = tween(durationMillis = 180)),
         ) {
@@ -412,6 +445,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         RenderPlayerControls(
             isEpisode = isEpisode,
             folded = fold != null,
+            hidden = cinematic,
             modifier = panelModifier,
         )
         Box(modifier = videoModifier) {
@@ -424,6 +458,8 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 p2pRebufferMessage = p2pRebufferMessage,
                 p2pRebufferProgress = p2pRebufferProgress,
                 folded = fold != null,
+                cinematic = cinematic,
+                postPlayWindowSupported = postPlayWindowSupported,
             )
             SubtitleSyncByEarCard(
                 visible = showSubtitleSyncByEar,
@@ -438,6 +474,37 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     .padding(top = 16.dp, start = horizontalSafePadding, end = horizontalSafePadding),
             )
         }
+        }
+    }
+    // The Post-Play panel for a film or a series finale: everything on the screen except the shrunken video.
+    if (!isMiniPresentation && postPlayWindowSupported) {
+        AnimatedVisibility(
+            visible = cinematic,
+            enter = fadeIn(animationSpec = tween(durationMillis = 520)),
+            exit = fadeOut(animationSpec = tween(durationMillis = 260)),
+        ) {
+            MoviePostPlayPanel(
+                picks = postPlayPicks,
+                onPlay = { preview ->
+                    flushWatchProgress()
+                    (args.onPlayMeta ?: args.onOpenMetaDetails)?.invoke(preview)
+                },
+                onOpenDetails = { preview ->
+                    flushWatchProgress()
+                    args.onOpenMetaDetails?.invoke(preview)
+                },
+                onNotInterested = { preview ->
+                    PreferenceFeedbackRepository.setNotInterested(args.profileId, preview.type, preview.id, true)
+                },
+                reactionOf = { preview -> PreferenceFeedbackRepository.reactionFor(args.profileId, preview.type, preview.id) },
+                onReact = { preview, reaction -> PreferenceFeedbackRepository.setReaction(args.profileId, preview.type, preview.id, reaction) },
+                onDismiss = { dismissPostPlayLayer() },
+                // A trailer is a second picture; the film (already in its credits) is paused while it is watched.
+                onTrailerStarted = {
+                    shouldPlay = false
+                    playerController?.pause()
+                },
+            )
         }
     }
     // Panels sit outside the clipped video box so the docked party panel can take the freed space.
@@ -481,6 +548,7 @@ private fun PlayerScreenRuntime.currentInitialPositionRequestKey(): String? {
 private fun PlayerScreenRuntime.RenderPlayerControls(
     isEpisode: Boolean,
     folded: Boolean,
+    hidden: Boolean,
     modifier: Modifier,
 ) {
     val isInPip = rememberIsInPictureInPicture()
@@ -521,7 +589,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     }
     AnimatedVisibility(
         visible = (controlsVisible || folded || showParentalGuide) && !playerControlsLocked && !isInPip &&
-            !(folded && isPanelOpen),
+            !(folded && isPanelOpen) && !hidden,
         enter = fadeIn(),
         exit = fadeOut(),
     ) {
@@ -801,6 +869,8 @@ private fun BoxScope.RenderPlaybackOverlays(
     p2pRebufferMessage: String?,
     p2pRebufferProgress: Float?,
     folded: Boolean,
+    cinematic: Boolean,
+    postPlayWindowSupported: Boolean,
 ) {
     runtime.run {
         val overlaySnapshot = if (playerControlsLocked && lockedOverlayVisible) {
@@ -860,12 +930,13 @@ private fun BoxScope.RenderPlaybackOverlays(
         renderedGestureFeedback = renderedGestureFeedback,
         initialLoadCompleted = initialLoadCompleted,
         pausedOverlayVisible = pausedOverlayVisible,
-        activeSkipInterval = activeSkipInterval,
-        skipsToPostCredits = activeSkipInterval?.internalSkipAction(skipIntervals, snapshotDurationMs)?.skipsToPostCredits == true,
+        activeSkipInterval = activeSkipInterval.takeUnless { cinematic },
+        skipsToPostCredits = activeSkipInterval?.internalSkipAction(skipIntervals, snapshotDurationMs, playbackSnapshot.positionMs)?.skipsToPostCredits == true,
+        skipTargetKind = activeSkipInterval?.internalSkipAction(skipIntervals, snapshotDurationMs, playbackSnapshot.positionMs)?.kind,
         skipIntervalDismissed = skipIntervalDismissed,
         controlsVisible = controlsVisible,
         onSkipInterval = { interval ->
-            interval.internalSkipAction(skipIntervals, playbackSnapshot.durationMs)?.let { action ->
+            interval.internalSkipAction(skipIntervals, playbackSnapshot.durationMs, playbackSnapshot.positionMs)?.let { action ->
                 val durationMs = playbackSnapshot.durationMs
                 val requestedMs = if (durationMs > 0L) action.targetMs.coerceAtMost(durationMs - 1) else action.targetMs
                 val seekMs = if (isPartyControlLocked) ownSeekTarget(requestedMs) else requestedMs
@@ -902,6 +973,10 @@ private fun BoxScope.RenderPlaybackOverlays(
         nextEpisodeAutoPlaySearching = nextEpisodeAutoPlaySearching,
         nextEpisodeAutoPlaySourceName = nextEpisodeAutoPlaySourceName,
         nextEpisodeAutoPlayCountdown = nextEpisodeAutoPlayCountdown,
+        showSeriesFinaleRecommendations = postPlayDecision.state == com.nuvio.app.features.playback.PostPlayState.SeriesCompletionRecommendation,
+        postPlayCountdownProgress = postPlayDecision.countdownProgress,
+        postPlayCountdownRemainingMs = postPlayDecision.countdownRemainingMs,
+        postPlayCountdownFrozen = postPlayCountdownFrozen,
         blurUnwatchedEpisodes = metaScreenSettingsUiState.blurUnwatchedEpisodes,
         onPlayNextEpisode = {
             if (!partyBlocksControl()) playNextEpisode()
@@ -918,6 +993,21 @@ private fun BoxScope.RenderPlaybackOverlays(
             cancelNextEpisodeAutoPlay()
             watchCreditsChosen = true
         },
+        // An episode that has not aired yet: when it does, and a reminder for it (a date, never a claim that it can be played).
+        unairedReminder = nextEpisodeInfo?.takeIf { !it.hasAired }?.let { next ->
+            val date = next.released?.take(10)?.takeIf { com.nuvio.app.features.discovery.IsoDates.epochDay(it) != null }
+            date?.let { releaseDate ->
+                @Composable {
+                    com.nuvio.app.features.reminders.ReminderActionChip(
+                        target = com.nuvio.app.features.reminders.ReminderTarget(parentMetaType, parentMetaId, title, poster, background),
+                        kind = if (next.episode <= 1) com.nuvio.app.features.discovery.ReleaseKind.SEASON else com.nuvio.app.features.discovery.ReleaseKind.EPISODE,
+                        releaseDateIso = releaseDate,
+                        text = next.unairedMessage ?: releaseDate,
+                        onDark = true,
+                    )
+                }
+            }
+        },
         stillWatchingVisible = stillWatchingPending,
         onStillWatchingContinue = {
             stillWatchingPending = false
@@ -929,7 +1019,7 @@ private fun BoxScope.RenderPlaybackOverlays(
             flushWatchProgress()
             args.onBack()
         },
-        movieRecommendations = if (isMoviePlayback && args.onOpenMetaDetails != null) {
+        movieRecommendations = if (!postPlayWindowSupported && (isMoviePlayback || postPlayDecision.state == com.nuvio.app.features.playback.PostPlayState.SeriesCompletionRecommendation) && args.onOpenMetaDetails != null) {
             movieRecommendationCandidates
         } else {
             emptyList()
@@ -940,18 +1030,7 @@ private fun BoxScope.RenderPlaybackOverlays(
             flushWatchProgress()
             args.onOpenMetaDetails?.invoke(preview)
         },
-        onDismissMovieRecommendations = {
-            movieRecommendationDismissedStage = PlayerNextEpisodeRules.movieRecommendationStage(
-                positionMs = playbackSnapshot.positionMs,
-                durationMs = playbackSnapshot.durationMs,
-                isEnded = playbackSnapshot.isEnded,
-                creditsStartMs = PlayerNextEpisodeRules.creditsStartMs(skipIntervals, playbackSnapshot.durationMs),
-                protectedSceneAhead = PlayerNextEpisodeRules.protectedSceneAhead(
-                    skipIntervals, playbackSnapshot.positionMs, playbackSnapshot.durationMs,
-                ),
-            )
-            showMovieRecommendationCard = false
-        },
+        onDismissMovieRecommendations = { dismissPostPlayLayer() },
         errorMessage = errorMessage,
             onDismissError = {
                 flushWatchProgress()
@@ -1310,16 +1389,6 @@ private fun PlayerScreenRuntime.currentUserRatingTarget(): TrackingRatingTarget?
         if (isLiveTvPlayback) null else currentTrackingMedia().toUserRatingTarget()
     }
 
-private const val MOVIE_RECOMMENDATION_LIMIT = 10
-
+/** The titles the Post-Play layer offers, best first. */
 internal val PlayerScreenRuntime.movieRecommendationCandidates: List<MetaPreview>
-    get() {
-        val watchedKeys = watchedUiState.watchedKeys
-        return playerMeta?.moreLikeThis.orEmpty()
-            .asSequence()
-            .filterNot { it.id == parentMetaId }
-            .filterNot { WatchingState.isPosterWatched(watchedKeys = watchedKeys, item = it) }
-            .take(MOVIE_RECOMMENDATION_LIMIT)
-            .toList()
-    }
-
+    get() = postPlayPicks.map { it.preview }

@@ -87,6 +87,15 @@ private fun ComingToDigitalCard(
             fontWeight = FontWeight.Bold,
             color = Color.White,
         )
+        // The digital date is a real date from TMDB's release data: a reminder for it never claims the title can be played.
+        item.rawReleaseDate?.takeIf { com.nuvio.app.features.discovery.IsoDates.epochDay(it) != null }?.let { date ->
+            com.nuvio.app.features.reminders.ReminderBell(
+                target = com.nuvio.app.features.reminders.ReminderTarget(item.type, item.id, item.name, item.poster, item.banner),
+                kind = com.nuvio.app.features.discovery.ReleaseKind.DIGITAL,
+                releaseDateIso = date.take(10),
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+            )
+        }
         Text(
             text = item.name,
             modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),

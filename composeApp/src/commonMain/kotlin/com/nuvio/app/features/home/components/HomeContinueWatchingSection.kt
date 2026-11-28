@@ -265,7 +265,7 @@ internal fun ContinueWatchingItem.shouldBlurContinueWatchingArtwork(
     if (!blurUnwatchedEpisodes || !useEpisodeThumbnails || isWatched) return false
     val thumbnail = episodeThumbnail?.trim()?.takeIf { it.isNotBlank() } ?: return false
     val artwork = artworkUrl?.trim()?.takeIf { it.isNotBlank() } ?: return false
-    val isUnwatched = isNextUp || progressFraction < WatchProgressCompletionPercentThreshold / 100f
+    val isUnwatched = isNextUp || completionIsAuthoritative || progressFraction < WatchProgressCompletionPercentThreshold / 100f
     return isUnwatched && artwork == thumbnail
 }
 

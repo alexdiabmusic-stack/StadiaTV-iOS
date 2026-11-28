@@ -24,6 +24,7 @@ analysis/
 Docs/*
 !docs/NETFLIX_EXPERIENCE_ROADMAP.md
 !Docs/integration/
+!Docs/screenshots/
 SUPPORTER_COSMETICS.md
 supabase/migrations/
 keystore/

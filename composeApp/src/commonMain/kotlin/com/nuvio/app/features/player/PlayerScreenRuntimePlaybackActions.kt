@@ -8,6 +8,7 @@ import com.nuvio.app.features.servers.ServerStreams
 import com.nuvio.app.features.tmdb.TmdbService
 import com.nuvio.app.features.tracking.TrackingMediaReference
 import com.nuvio.app.features.tracking.TrackingScrobbleAction
+import com.nuvio.app.features.tracking.TrackingProviderRegistry
 import com.nuvio.app.features.tracking.TrackingScrobbleCoordinator
 import com.nuvio.app.features.tracking.TrackingScrobbleEvent
 import com.nuvio.app.features.tracking.buildTrackingMediaReference
@@ -197,8 +198,14 @@ internal fun PlayerScreenRuntime.currentPlaybackProgressPercent(
     snapshot: PlayerPlaybackSnapshot = playbackSnapshot,
 ): Float {
     val duration = snapshot.durationMs.takeIf { it > 0L } ?: return 0f
-    return ((snapshot.positionMs.toFloat() / duration.toFloat()) * 100f)
+    val raw = ((snapshot.positionMs.toFloat() / duration.toFloat()) * 100f)
         .coerceIn(0f, 100f)
+    // Every caller reports this to a tracking service. While the shared completion policy decides, the service is told what the
+    // policy found, so a drag to 95% is not "watched" on Trakt or SIMKL when it is not watched here.
+    return com.nuvio.app.features.playback.ScrobbleProgress.forServices(
+        rawPercent = raw,
+        policyComplete = com.nuvio.app.features.watchprogress.PlaybackCompletionRuntime.verdictFor(playbackSession, snapshot),
+    )
 }
 
 internal data class TrackingScrobbleItemInputs(
@@ -299,14 +306,22 @@ private fun PlayerScreenRuntime.emitTrackingScrobbleTerminal(
     val percent = provided ?: currentPlaybackProgressPercent()
     val mediaSnapshot = currentTrackingMedia
     val inputsSnapshot = snapshotTrackingScrobbleItemInputs()
+    val completionTarget = com.nuvio.app.features.watchprogress.PlaybackCompletionRuntime.targetOf(playbackSession)
     CoroutineScope(scope.coroutineContext.minusKey(Job) + SupervisorJob()).launch {
         val media = mediaSnapshot ?: inputsSnapshot.buildMedia()
         if (!media.hasResolvableIdentity) return@launch
-        TrackingScrobbleCoordinator.scrobble(
+        val failures = TrackingScrobbleCoordinator.scrobble(
             profileId = profileId,
             action = action,
             event = TrackingScrobbleEvent(media = media, progressPercent = percent.toDouble()),
         )
+        // The services that took a finishing stop have been told this title is watched; the rest are left to the completion
+        // pipeline, which adds the title to their history instead.
+        if (action == TrackingScrobbleAction.STOP && percent >= com.nuvio.app.features.playback.ScrobbleProgress.SERVICE_COMPLETE_PERCENT && completionTarget != null) {
+            val failed = failures.map { it.providerId.storageId }.toSet()
+            val connected = TrackingProviderRegistry.connectedScrobblers().map { it.providerId.storageId }.toSet()
+            com.nuvio.app.features.watchprogress.CompletionDelivery.onScrobbleStopped(completionTarget, connected - failed)
+        }
     }
     currentTrackingMedia = null
     hasRequestedScrobbleStartForCurrentItem = false
@@ -398,7 +413,7 @@ internal fun PlayerScreenRuntime.flushWatchProgress(
         session = playbackSession,
         snapshot = playbackSnapshot,
     )
-    com.nuvio.app.features.watchprogress.PlaybackCompletionRuntime.flush()
+    com.nuvio.app.features.watchprogress.PlaybackCompletionRuntime.flush(completionGeneration)
 }
 
 internal fun PlayerScreenRuntime.scheduleProgressSyncAfterSeek() {

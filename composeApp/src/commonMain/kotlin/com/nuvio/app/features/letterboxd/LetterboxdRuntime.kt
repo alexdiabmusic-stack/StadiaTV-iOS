@@ -69,6 +69,15 @@ internal object LetterboxdRuntime {
         m.playbackSample(profileId, tmdb, title, poster, snapshot.positionMs, snapshot.durationMs, snapshot.isPlaying && !snapshot.isLoading, snapshot.isEnded)
     }
 
+    /** The film's TMDB id for a BannerTV library id, resolved once and remembered. Null when it cannot be resolved right now. */
+    suspend fun tmdbIdFor(metaId: String): Int? {
+        tmdbByMeta[metaId]?.let { return it.takeIf { id -> id > 0 } }
+        val id = runCatching { TmdbService.ensureTmdbId(metaId, "movie") }.getOrNull()?.toIntOrNull() ?: return null
+        tmdbByMeta[metaId] = id
+        if (id > 0) metaIds[id] = metaId
+        return id.takeIf { it > 0 }
+    }
+
     /** The player went away from this movie. */
     fun onPlayerStopped(profileId: Int, metaId: String) {
         _playerActive.value = false

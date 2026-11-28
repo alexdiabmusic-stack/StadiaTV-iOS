@@ -1,5 +1,7 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.features.player.skip.SkipInterval
+
 /**
  * Reads the chapters once per source, when it has loaded: libmpv lists them itself, ExoPlayer
  * reads them from the file (when allowed), so a rebuffer must not read them again.
@@ -62,9 +64,8 @@ internal fun PlayerScreenRuntime.adoptSnapshotChaptersIfNeeded() {
 private fun PlayerScreenRuntime.onChaptersLoaded(chapters: List<PlayerChapter>) {
     skipDetectionChapters = chapters
     skipChaptersComputedForDuration = 0L
-    if (playerSettingsUiState.skipIntroEnabled) {
-        tryComputeChapterSkipIntervals()
-    }
+    // Chapters also say where the credits are, which the completion policy and Post-Play use whether or not the Skip button is on.
+    tryComputeChapterSkipIntervals()
 }
 
 private fun PlayerScreenRuntime.tryComputeChapterSkipIntervals(): Boolean {
@@ -81,7 +82,6 @@ private fun PlayerScreenRuntime.tryComputeChapterSkipIntervals(): Boolean {
  * Called from the playback tick. Retries once duration is known, then stops.
  */
 internal fun PlayerScreenRuntime.recomputeChapterSkipIntervalsIfNeeded() {
-    if (!playerSettingsUiState.skipIntroEnabled) return
     if (skipChaptersComputedForDuration > 0L) return
     tryComputeChapterSkipIntervals()
 }
@@ -90,6 +90,19 @@ internal fun PlayerScreenRuntime.clearChapterSkipState() {
     skipDetectionChapters = emptyList()
     chapterSkipIntervals = emptyList()
     skipChaptersComputedForDuration = 0L
+}
+
+/**
+ * Takes a provider's answer, unless it is stale: asked about an earlier title or cut (the epoch moved on), or asked with less
+ * knowledge of the stream than the markers already on screen (an answer started before the duration was known must not replace
+ * one that was fitted to it).
+ */
+internal fun PlayerScreenRuntime.acceptApiSkipIntervals(update: List<SkipInterval>, askedInEpoch: Int, askedWithDurationMs: Long) {
+    if (askedInEpoch != skipEditionEpoch) return
+    if (askedWithDurationMs < apiSkipIntervalsDurationMs) return
+    apiSkipIntervalsDurationMs = askedWithDurationMs
+    apiSkipIntervals = update
+    recomputeMergedSkipIntervals()
 }
 
 /** Recompute the merged skipIntervals from chapters (priority) + API (gap-fill). */

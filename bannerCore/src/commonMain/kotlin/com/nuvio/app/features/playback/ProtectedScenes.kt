@@ -25,6 +25,16 @@ object PlaybackSegments {
     fun creditsStartMs(segments: List<PlaybackSegment>, durationMs: Long): Long? =
         validFor(segments, durationMs).filter { it.type == PlaybackSegmentType.CREDITS }.minOfOrNull { it.startMs }
 
+    /**
+     * The segments the completion policy may build on: valid for this video, and trusted for [SegmentUse.COMPLETION]. Protected
+     * scenes are kept on the weaker [SegmentUse.PROTECTION] test, because wrongly protecting a scene only holds an automatic
+     * action back, while wrongly trusting a credits marker could finish a title early.
+     */
+    fun forCompletion(segments: List<PlaybackSegment>, durationMs: Long, editionIdentity: String? = null): List<PlaybackSegment> =
+        validFor(segments, durationMs, editionIdentity).filter {
+            it.isUsableFor(if (it.type.isProtectedScene) SegmentUse.PROTECTION else SegmentUse.COMPLETION)
+        }
+
     /** The segments that pass [PlaybackSegmentValidator] for this video (all basic checks when the duration is unknown). */
     fun validFor(segments: List<PlaybackSegment>, durationMs: Long, editionIdentity: String? = null): List<PlaybackSegment> =
         segments.filter { PlaybackSegmentValidator.validate(it, durationMs.takeIf { d -> d > 0L }, editionIdentity) == null }

@@ -209,6 +209,7 @@ internal fun PlayerScreenContent(args: PlayerScreenArgs) {
         }
         runtime.BindMiniPlayerEffects(miniPresentation)
         runtime.BindPlayerRuntimeEffects()
+        runtime.BindPostPlayPicks()
         CompositionLocalProvider(
             LocalLiquidGlassBackdrop provides rememberVideoFrameBackdrop(enabled = !runtime.isMiniPresentation && isLiquidGlassSupported()),
             LocalPlayerControlGlassEnabled provides playerSettingsUiState.playerControlGlassEnabled,

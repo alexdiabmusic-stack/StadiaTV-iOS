@@ -2,7 +2,14 @@ package com.nuvio.app.features.downloads
 
 import com.nuvio.app.features.player.SubtitleRequestExtras
 import com.nuvio.app.features.player.addonSubtitleRequests
+import com.nuvio.app.features.smartdownloads.DownloadFailures
 import com.nuvio.app.features.smartdownloads.DownloadOrigin
+import com.nuvio.app.features.smartdownloads.DownloadReconciler
+import com.nuvio.app.features.smartdownloads.FailureKind
+import com.nuvio.app.features.smartdownloads.NativeTransfer
+import com.nuvio.app.features.smartdownloads.OfflineStatus
+import com.nuvio.app.features.smartdownloads.PersistedTransfer
+import com.nuvio.app.features.smartdownloads.ReconcileAction
 import com.nuvio.app.features.streams.StreamItem
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -144,6 +151,7 @@ object DownloadsRepository {
         episodeThumbnail: String?,
         stream: StreamItem,
         origin: DownloadOrigin = DownloadOrigin.MANUAL,
+        ownerProfileId: Int? = null,
     ): DownloadEnqueueResult {
         ensureLoaded()
 
@@ -227,6 +235,7 @@ object DownloadsRepository {
             createdAtEpochMs = now,
             updatedAtEpochMs = now,
             origin = origin.name,
+            ownerProfileId = ownerProfileId ?: com.nuvio.app.features.profiles.ProfileRepository.activeProfileId,
             pinned = existing?.pinned == true,
         )
 
@@ -321,9 +330,11 @@ object DownloadsRepository {
         }
 
         var shouldPersistNormalized = false
+        // Automatic downloads whose link has to be replaced: Smart Downloads finds them a fresh source once the list is published.
+        val needsFreshSource = mutableListOf<Pair<DownloadItem, String>>()
         val normalized = DownloadsCodec.decodeItems(payload)
             .map { item ->
-                val statusNormalized = DownloadsPlatformDownloader.restoreItem(item)
+                val statusNormalized = reconcileAutomatic(item, DownloadsPlatformDownloader.restoreItem(item), needsFreshSource)
 
                 val localUriNormalized = normalizeCompletedLocalFileUri(statusNormalized)
                 if (localUriNormalized != item) {
@@ -339,7 +350,72 @@ object DownloadsRepository {
         }
         normalized.filter { it.status == DownloadStatus.Downloading && it.id !in activeHandles }
             .forEach(::startDownload)
+        needsFreshSource.forEach { (item, message) -> SmartDownloadsCoordinator.onDownloadFailed(item, message) }
         SmartDownloadsCoordinator.requestRun()
+    }
+
+    /**
+     * After a relaunch, an automatic download is judged by what the operating system actually has, not by what was saved: it may
+     * have finished while the app was away, been lost with it, or hit a link that expired. The shared [DownloadReconciler] decides
+     * (finish it, carry on from what was written, start over, ask for a fresh source, or give up). The viewer's own downloads are
+     * left exactly as the platform restored them: nothing here changes what a manual download does.
+     */
+    private fun reconcileAutomatic(
+        persisted: DownloadItem,
+        restored: DownloadItem,
+        needsFreshSource: MutableList<Pair<DownloadItem, String>>,
+    ): DownloadItem {
+        if (!persisted.downloadOrigin.isAutomatic) return restored
+        val status = when (persisted.status) {
+            DownloadStatus.Downloading -> OfflineStatus.DOWNLOADING
+            DownloadStatus.Completed -> OfflineStatus.COMPLETED
+            // A paused or failed download is kept as it is: only a transfer that should be running needs reconciling.
+            else -> return restored
+        }
+        val fileExists = persisted.status == DownloadStatus.Completed &&
+            DownloadsPlatformDownloader.resolveLocalFileUri(persisted.localFileUri, persisted.fileName) != null
+        // What the system has, read from what the platform restored: still running, finished, failed, or nothing (paused = no task).
+        val system: NativeTransfer? = when (restored.status) {
+            DownloadStatus.Downloading -> NativeTransfer.Running
+            DownloadStatus.Completed -> NativeTransfer.Finished(restored.totalBytes)
+            DownloadStatus.Failed -> NativeTransfer.Failed(DownloadFailures.classify(httpStatus = null, message = restored.errorMessage))
+            DownloadStatus.Paused -> null
+        }
+        val transfer = PersistedTransfer(
+            id = persisted.id,
+            status = status,
+            downloadedBytes = persisted.downloadedBytes,
+            totalBytes = persisted.totalBytes,
+            completedFileExists = fileExists,
+            resumable = persisted.downloadedBytes > 0L,
+            attempts = SmartDownloadsCoordinator.attemptsFor(persisted),
+        )
+        val action = DownloadReconciler.reconcile(listOf(transfer), if (system == null) emptyMap() else mapOf(persisted.id to system))[persisted.id]
+            ?: ReconcileAction.Keep
+        val now = DownloadsClock.nowEpochMs()
+        return when (action) {
+            ReconcileAction.Keep, ReconcileAction.CancelOrphan -> restored
+            ReconcileAction.MarkCompleted -> if (restored.status == DownloadStatus.Completed) restored else persisted.copy(status = DownloadStatus.Completed)
+            ReconcileAction.ResumeFromPartial ->
+                restored.copy(status = DownloadStatus.Downloading, errorMessage = null, updatedAtEpochMs = now)
+            ReconcileAction.RestartFromBeginning -> {
+                DownloadsPlatformDownloader.removePartialFile(persisted.fileName)
+                restored.copy(status = DownloadStatus.Downloading, downloadedBytes = 0L, localFileUri = null, errorMessage = null, updatedAtEpochMs = now)
+            }
+            is ReconcileAction.RefreshSourceAndRestart -> {
+                val message = restored.errorMessage ?: "The download link expired."
+                needsFreshSource += persisted to message
+                restored.copy(status = DownloadStatus.Failed, errorMessage = message, updatedAtEpochMs = now)
+            }
+            is ReconcileAction.MarkFailed -> restored.copy(
+                status = DownloadStatus.Failed,
+                errorMessage = restored.errorMessage ?: when (action.reason) {
+                    FailureKind.FILE_ERROR -> "The downloaded file is missing."
+                    else -> "The download was interrupted."
+                },
+                updatedAtEpochMs = now,
+            )
+        }
     }
 
     private fun startDownload(item: DownloadItem) {

@@ -42,7 +42,10 @@ class SkipFlowSemanticsTest {
 
     @Test fun onlyTrustedMarkersMayBeAutoSkipped() {
         assertTrue(SkipInterval(60.0, 120.0, "intro", "introdb", confidence = 0.9).isTrustedForAutomaticAction())
-        assertTrue(SkipInterval(60.0, 120.0, "intro", "introdb").isTrustedForAutomaticAction()) // no confidence given: unchanged behaviour
+        // No evidence either way is not "verified": the Skip button is still offered, but nothing is skipped on the viewer's behalf.
+        assertFalse(SkipInterval(60.0, 120.0, "intro", "introdb").isTrustedForAutomaticAction())
+        assertTrue(SkipInterval(60.0, 120.0, "intro", "introdb", submissionCount = 3).isTrustedForAutomaticAction())
+        assertTrue(SkipInterval(60.0, 120.0, "intro", "aniskip").isTrustedForAutomaticAction()) // a curated database
         assertFalse(SkipInterval(60.0, 120.0, "intro", "introdb", confidence = 0.2).isTrustedForAutomaticAction())
         assertFalse(SkipInterval(2520.0, 2700.0, "outro", "skipdb", 0.9, SegmentMatchQuality.DURATION_APPROXIMATE).isTrustedForAutomaticAction())
         assertFalse(SkipInterval(Double.NaN, 120.0, "intro", "introdb").isTrustedForAutomaticAction())

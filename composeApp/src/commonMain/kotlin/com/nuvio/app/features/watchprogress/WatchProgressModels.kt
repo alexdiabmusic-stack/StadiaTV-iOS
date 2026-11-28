@@ -17,6 +17,30 @@ internal const val WatchProgressSourceTraktHistory = "trakt_history"
 internal const val WatchProgressSourceTraktShowProgress = "trakt_show_progress"
 internal const val WatchProgressSourceSimklPlayback = "simkl_playback"
 
+/**
+ * Who decided whether this progress row is a finished viewing. Rows saved before this existed, and everything that comes from
+ * another service, are [LEGACY_INFERRED]: their completion is worked out from the numbers they carry. A row the shared
+ * completion policy or the viewer has decided is not worked out again, so the old 90% rule can never overrule it.
+ */
+@Serializable
+enum class WatchProgressCompletionBasis {
+    /** Position, duration, percent or a completed flag from storage or an external source; completion is inferred from them. */
+    LEGACY_INFERRED,
+
+    /** The viewer marked it watched. Completed whatever the position says. */
+    USER_MARKED,
+
+    /** The shared completion policy decided it is finished, from what really played. */
+    POLICY_COMPLETE,
+
+    /** The shared completion policy decided it is not finished, whatever the position (a drag to 95% is not watching). */
+    POLICY_INCOMPLETE,
+    ;
+
+    /** True when the decision is final and the numbers on the row must not be used to re-decide it. */
+    val isAuthoritative: Boolean get() = this != LEGACY_INFERRED
+}
+
 @Serializable
 enum class ContinueWatchingSectionStyle {
     Card,
@@ -63,6 +87,8 @@ data class WatchProgressEntry(
     /** Stable server/storage identity. [videoId] remains the playback identity. */
     val progressKey: String? = null,
     val excludedNextUpSeasons: Set<Int> = emptySet(),
+    /** See [WatchProgressCompletionBasis]. Absent in stored rows from before it existed, which decode as LEGACY_INFERRED. */
+    val completionBasis: WatchProgressCompletionBasis = WatchProgressCompletionBasis.LEGACY_INFERRED,
 ) : TrackingAttributedItem {
     override val trackingContentId: String
         get() = parentMetaId
@@ -70,10 +96,19 @@ data class WatchProgressEntry(
     val normalizedProgressPercent: Float?
         get() = progressPercent?.coerceIn(0f, 100f)
 
+    /**
+     * Whether this row is a finished viewing. An authoritative [completionBasis] is final; only a legacy or external row falls
+     * back to inference from its numbers (its flag, its percent, or the 90% position rule).
+     */
     val isEffectivelyCompleted: Boolean
-        get() = isCompleted ||
-            (normalizedProgressPercent?.let { it >= WatchProgressCompletionPercentThreshold } == true) ||
-            (durationMs > 0L && isWatchProgressComplete(lastPositionMs, durationMs, false))
+        get() = when (completionBasis) {
+            WatchProgressCompletionBasis.USER_MARKED,
+            WatchProgressCompletionBasis.POLICY_COMPLETE -> true
+            WatchProgressCompletionBasis.POLICY_INCOMPLETE -> false
+            WatchProgressCompletionBasis.LEGACY_INFERRED -> isCompleted ||
+                (normalizedProgressPercent?.let { it >= WatchProgressCompletionPercentThreshold } == true) ||
+                (durationMs > 0L && isWatchProgressComplete(lastPositionMs, durationMs, false))
+        }
 
     val progressFraction: Float
         get() {
@@ -226,6 +261,8 @@ data class ContinueWatchingItem(
     val rawBackgroundUrl: String? = null,
     val shufflePlayback: Boolean = false,
     val isWatched: Boolean = false,
+    /** The shared completion policy (not the position) decided this row is unfinished, so display rules must not re-judge it. */
+    val completionIsAuthoritative: Boolean = false,
 )
 
 internal fun continueWatchingItemKey(item: ContinueWatchingItem): String {
@@ -297,6 +334,7 @@ internal fun WatchProgressEntry.toContinueWatchingItem(): ContinueWatchingItem {
         progressFraction = normalizedEntry.progressFraction,
         isReleaseAlert = false,
         isNewSeasonRelease = false,
+        completionIsAuthoritative = normalizedEntry.completionBasis.isAuthoritative,
     )
 }
 

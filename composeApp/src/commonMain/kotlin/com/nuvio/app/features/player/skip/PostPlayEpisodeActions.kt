@@ -67,6 +67,13 @@ fun PostPlayEpisodeActions(
     onWatchCredits: () -> Unit,
     onPlayNext: () -> Unit,
     modifier: Modifier = Modifier,
+    /** How far the Post-Play state machine's countdown has got (0 to 1) and how long is left; null when none runs. */
+    countdownProgress: Float? = null,
+    countdownRemainingMs: Long? = null,
+    /** The countdown stands still because playback is paused. */
+    countdownFrozen: Boolean = false,
+    /** For an episode that has not aired: a way to be reminded when it does. */
+    unairedReminder: (@Composable () -> Unit)? = null,
 ) {
     if (nextEpisode == null) return
     AnimatedVisibility(
@@ -81,12 +88,21 @@ fun PostPlayEpisodeActions(
                 color = Color.White.copy(alpha = 0.72f),
                 fontSize = 12.sp,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!nextEpisode.hasAired) {
+                // Not out yet: nothing to play, so no Next Episode action. Say when it comes, quietly.
+                nextEpisode.unairedMessage?.let { message ->
+                    Text(text = message, color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+                unairedReminder?.invoke()
+            } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!watchCreditsChosen) SecondaryAction(stringResource(Res.string.player_watch_credits), onWatchCredits)
                 NextEpisodeAction(
                     label = if (preparing && countdownSec == null) stringResource(Res.string.player_next_episode_finding_source) else stringResource(Res.string.player_next_episode),
                     countdownSec = countdownSec,
                     countdownTotalSec = countdownTotalSec,
+                    countdownProgress = countdownProgress,
+                    countdownRemainingMs = countdownRemainingMs,
+                    countdownFrozen = countdownFrozen,
                     onClick = onPlayNext,
                 )
             }
@@ -119,14 +135,32 @@ private fun SecondaryAction(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NextEpisodeAction(label: String, countdownSec: Int?, countdownTotalSec: Int, onClick: () -> Unit) {
+private fun NextEpisodeAction(
+    label: String,
+    countdownSec: Int?,
+    countdownTotalSec: Int,
+    countdownProgress: Float?,
+    countdownRemainingMs: Long?,
+    countdownFrozen: Boolean,
+    onClick: () -> Unit,
+) {
     val shape = RoundedCornerShape(10.dp)
     val fill = remember { Animatable(0f) }
     val running = countdownSec != null
-    // The fill runs once from the moment the countdown starts, linearly over its whole length.
-    LaunchedEffect(running) {
-        if (running) fill.animateTo(1f, tween(durationMillis = countdownTotalSec.coerceAtLeast(1) * 1000, easing = LinearEasing))
-        else fill.snapTo(0f)
+    // The fill is the state machine's countdown, not a timer of its own: it starts from how far the machine says it has got (so a
+    // button that is remounted mid-countdown carries on rather than restarting), runs linearly to the end over what is left, and
+    // stands still while the countdown is frozen by a pause.
+    val startProgress = countdownProgress ?: 0f
+    val remainingMs = countdownRemainingMs ?: (countdownTotalSec * 1000L)
+    LaunchedEffect(running, countdownFrozen) {
+        if (!running) {
+            fill.snapTo(0f)
+        } else if (countdownFrozen) {
+            fill.snapTo(startProgress)
+        } else {
+            fill.snapTo(startProgress)
+            fill.animateTo(1f, tween(durationMillis = remainingMs.coerceAtLeast(1L).toInt(), easing = LinearEasing))
+        }
     }
     val description = if (countdownSec != null) {
         stringResource(Res.string.player_next_episode_countdown_description, countdownSec)

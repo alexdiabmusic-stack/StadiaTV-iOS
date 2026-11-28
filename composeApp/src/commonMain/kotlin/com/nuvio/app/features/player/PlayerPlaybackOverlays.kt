@@ -49,6 +49,7 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     pausedOverlayVisible: Boolean,
     activeSkipInterval: SkipInterval?,
     skipsToPostCredits: Boolean,
+    skipTargetKind: com.nuvio.app.features.playback.SkipTargetKind? = null,
     skipIntervalDismissed: Boolean,
     controlsVisible: Boolean,
     onSkipInterval: (SkipInterval) -> Unit,
@@ -61,6 +62,10 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     nextEpisodeAutoPlaySearching: Boolean,
     nextEpisodeAutoPlaySourceName: String?,
     nextEpisodeAutoPlayCountdown: Int?,
+    showSeriesFinaleRecommendations: Boolean = false,
+    postPlayCountdownProgress: Float? = null,
+    postPlayCountdownRemainingMs: Long? = null,
+    postPlayCountdownFrozen: Boolean = false,
     blurUnwatchedEpisodes: Boolean,
     onPlayNextEpisode: () -> Unit,
     onDismissNextEpisode: () -> Unit,
@@ -69,6 +74,7 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     stillWatchingVisible: Boolean = false,
     onStillWatchingContinue: () -> Unit = {},
     onStillWatchingStop: () -> Unit = {},
+    unairedReminder: (@Composable () -> Unit)? = null,
     movieRecommendations: List<MetaPreview> = emptyList(),
     showMovieRecommendationCard: Boolean = false,
     movieRecommendationStage: Int = 0,
@@ -133,6 +139,7 @@ internal fun BoxScope.PlayerPlaybackOverlays(
         SkipIntroButton(
             interval = if (!initialLoadCompleted || pausedOverlayVisible) null else activeSkipInterval,
             skipsToPostCredits = skipsToPostCredits,
+            skipTargetKind = skipTargetKind,
             dismissed = skipIntervalDismissed,
             controlsVisible = controlsVisible,
             onSkip = {
@@ -152,6 +159,10 @@ internal fun BoxScope.PlayerPlaybackOverlays(
             preparing = nextEpisodeAutoPlaySearching,
             countdownSec = nextEpisodeAutoPlayCountdown,
             countdownTotalSec = NEXT_EPISODE_COUNTDOWN_SECONDS,
+            countdownProgress = postPlayCountdownProgress,
+            countdownRemainingMs = postPlayCountdownRemainingMs,
+            countdownFrozen = postPlayCountdownFrozen,
+            unairedReminder = unairedReminder,
             watchCreditsChosen = watchCreditsChosen,
             onWatchCredits = onWatchCredits,
             onPlayNext = onPlayNextEpisode,
@@ -168,7 +179,7 @@ internal fun BoxScope.PlayerPlaybackOverlays(
         modifier = Modifier.fillMaxSize(),
     )
 
-    if (!isSeries && !playerControlsLocked) {
+    if ((!isSeries || showSeriesFinaleRecommendations) && !playerControlsLocked) {
         MovieRecommendationCard(
             recommendations = movieRecommendations,
             stage = movieRecommendationStage,

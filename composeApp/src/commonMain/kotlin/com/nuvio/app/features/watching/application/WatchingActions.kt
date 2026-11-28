@@ -160,23 +160,34 @@ object WatchingActions {
     fun onProgressEntryUpdated(entry: WatchProgressEntry, syncRemote: Boolean = true) {
         if (!entry.isCompleted) return
 
-        val watchedItem = WatchedItem(
-            id = entry.parentMetaId,
-            type = entry.parentMetaType,
-            name = entry.title,
-            poster = entry.poster,
-            season = entry.seasonNumber,
-            episode = entry.episodeNumber,
-            markedAtEpochMs = entry.lastUpdatedEpochMs,
+        markCompletedViewing(
+            WatchedItem(
+                id = entry.parentMetaId,
+                type = entry.parentMetaType,
+                name = entry.title,
+                poster = entry.poster,
+                season = entry.seasonNumber,
+                episode = entry.episodeNumber,
+                markedAtEpochMs = entry.lastUpdatedEpochMs,
+            ),
+            syncRemote = syncRemote,
         )
+    }
+
+    /**
+     * A viewing finished: it is watched, and for an episode the series state (every episode seen, a season finished) is looked at
+     * again. The one place a finished viewing becomes watched history, whether it arrives from a progress row or from the shared
+     * completion event.
+     */
+    fun markCompletedViewing(watchedItem: WatchedItem, syncRemote: Boolean = true) {
         WatchedRepository.markWatchedFromPlaybackCompletion(watchedItem, syncRemote = syncRemote)
 
-        if (!syncRemote || !entry.isEpisode) return
+        if (!syncRemote || watchedItem.season == null || watchedItem.episode == null) return
         actionScope.launch {
             val meta = runCatching {
                 MetaDetailsRepository.fetch(
-                    type = entry.parentMetaType,
-                    id = entry.parentMetaId,
+                    type = watchedItem.type,
+                    id = watchedItem.id,
                 )
             }.getOrNull() ?: return@launch
 

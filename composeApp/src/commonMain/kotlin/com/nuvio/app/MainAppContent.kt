@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -2112,6 +2113,7 @@ internal fun MainAppContent(
                             launchExternalPlayer = launchExternalPlayer,
                             openExternalStreamUrl = ::openExternalStreamUrl,
                             onOpenPartyMedia = ::openPartyMedia,
+                            onPlayMeta = ::playHeroItem,
                         )
                     }
                     }
@@ -2371,6 +2373,7 @@ internal fun MainAppContent(
                     launchExternalPlayer = launchExternalPlayer,
                     openExternalStreamUrl = ::openExternalStreamUrl,
                     onOpenPartyMedia = ::openPartyMedia,
+                    onPlayMeta = ::playHeroItem,
                     onBackOverride = {
                         if (navController.currentRoute == route) {
                             navController.popBackStack(expectedRoute = route)
@@ -2392,6 +2395,8 @@ internal fun MainAppContent(
                     )
                     val removesFromLibrary = isSaved &&
                         (posterActionTarget.libraryItem != null || !isRemoteLibrarySource)
+                    val isNotInterested = com.nuvio.app.features.recommendations.PreferenceFeedbackRepository
+                        .isNotInterested(ProfileRepository.activeProfileId, preview.type, preview.id)
                     NuvioPosterZoomActionOverlay(
                         imageUrl = selectedPosterAnchor?.imageUrl ?: preview.poster,
                         title = preview.name,
@@ -2534,7 +2539,25 @@ internal fun MainAppContent(
                                     }
                                 },
                             ),
-                        ),
+                            // Not interested: leaves every recommendation row at once and stays out until the profile changes its mind.
+                            // It only hides the title from recommendations; history, search and the library are untouched.
+                            com.nuvio.app.core.ui.PosterZoomOverlayAction(
+                                icon = Icons.Default.Block,
+                                label = if (isNotInterested) {
+                                    stringResource(Res.string.poster_action_interested_again)
+                                } else {
+                                    stringResource(Res.string.poster_action_not_interested)
+                                },
+                                onSelected = {
+                                    com.nuvio.app.features.recommendations.PreferenceFeedbackRepository.setNotInterested(
+                                        profileId = ProfileRepository.activeProfileId,
+                                        type = preview.type,
+                                        id = preview.id,
+                                        value = !isNotInterested,
+                                    )
+                                },
+                            ),
+                        ) + com.nuvio.app.features.recommendations.reactionActions(ProfileRepository.activeProfileId, preview.type, preview.id),
                         backdrop = posterOverlayBackdrop,
                         onDismissed = {
                             selectedPosterActionTarget = null

@@ -12,6 +12,14 @@ data class SkipInterval(
     val confidence: Double? = null,
     /** How well the provider says its timestamps fit this video; null when it does not say (derived from the provider). */
     val matchQuality: com.nuvio.app.features.playback.SegmentMatchQuality? = null,
+    /** How many people confirmed these timestamps, when the provider counts them. Zero means nobody did. */
+    val submissionCount: Int? = null,
+    /** The length of the video the timestamps were made on (or matched against), when the provider says. */
+    val referenceDurationMs: Long? = null,
+    /** The provider's own identifier of the release the timestamps belong to. Never a stream URL or anything secret. */
+    val editionIdentity: String? = null,
+    /** When the provider last confirmed these timestamps, as epoch milliseconds, when it says. */
+    val verifiedAtMs: Long? = null,
 )
 
 data class NextEpisodeInfo(
@@ -70,7 +78,7 @@ private fun IntroDbSegment?.movieIntervalOrNull(type: String): SkipInterval? {
     val start = startSec ?: startMs?.let { it / 1000.0 } ?: return null
     val end = endSec ?: endMs?.let { it / 1000.0 } ?: return null
     if (!start.isFinite() || !end.isFinite() || start < 0 || end <= start) return null
-    return SkipInterval(start, end, type, "introdb")
+    return SkipInterval(start, end, type, "introdb", confidence = confidence?.takeIf { it.isFinite() }, submissionCount = submissionCount)
 }
 
 @Serializable

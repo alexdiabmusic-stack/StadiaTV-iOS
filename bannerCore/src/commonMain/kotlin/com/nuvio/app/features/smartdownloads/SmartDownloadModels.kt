@@ -95,6 +95,11 @@ data class DeviceConditions(
     val onWifi: Boolean,
     val charging: Boolean = false,
     val freeStorageBytes: Long,
+    /**
+     * False when the platform would not say how much room is left. [freeStorageBytes] is then meaningless, and nothing automatic
+     * is started or removed on the strength of it: an unknown amount is never taken to be a very large one.
+     */
+    val storageKnown: Boolean = true,
 )
 
 /** Why something that would otherwise be downloaded was not. Reported, never silently dropped. */
@@ -103,6 +108,7 @@ sealed interface BlockReason {
     data object Offline : BlockReason
     data object CellularRestricted : BlockReason
     data object ChargingRequired : BlockReason
+    data object StorageUnknown : BlockReason
     data object RestrictedTitle : BlockReason
     data object SuppressedByUser : BlockReason
     data object AttemptsExhausted : BlockReason
@@ -167,6 +173,7 @@ internal object SmartDownloadGates {
     /** The conditions that hold back every automatic start, whatever the title. */
     fun gate(settings: SmartDownloadSettings, conditions: DeviceConditions): BlockReason? = when {
         !conditions.online -> BlockReason.Offline
+        !conditions.storageKnown -> BlockReason.StorageUnknown
         settings.wifiOnly && !conditions.onWifi -> BlockReason.CellularRestricted
         settings.chargingOnly && !conditions.charging -> BlockReason.ChargingRequired
         else -> null

@@ -407,7 +407,10 @@ object SkipIntroRepository {
         val start = startSec ?: startMs?.let { it / 1000.0 }
         val end = endSec ?: endMs?.let { it / 1000.0 }
         if (start == null || end == null || !start.isFinite() || !end.isFinite() || start < 0 || end <= start) return null
-        return SkipInterval(startTime = start, endTime = end, type = type, provider = "introdb")
+        return SkipInterval(
+            startTime = start, endTime = end, type = type, provider = "introdb",
+            confidence = confidence?.takeIf { it.isFinite() }, submissionCount = submissionCount,
+        )
     }
 
     private suspend fun fetchFromAniSkip(malId: String, episode: Int): List<SkipInterval> {

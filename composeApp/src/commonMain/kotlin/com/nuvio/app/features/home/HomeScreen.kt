@@ -75,6 +75,8 @@ import com.nuvio.app.features.explore.ExploreCollectionsRail
 import com.nuvio.app.features.explore.ExploreSelection
 import com.nuvio.app.features.library.LibraryRepository
 import com.nuvio.app.features.recommendations.RecommendationEngine
+import com.nuvio.app.features.recommendations.excluding
+import com.nuvio.app.features.recommendations.forProfile
 import com.nuvio.app.features.recommendations.RecommendationInputs
 import com.nuvio.app.features.recommendations.installRecommendationEngine
 import com.nuvio.app.features.recommendations.toEvidence
@@ -199,13 +201,50 @@ fun HomeScreen(
     val collections by CollectionRepository.collections.collectAsStateWithLifecycle()
     val continueWatchingPreferences by ContinueWatchingPreferencesRepository.uiState.collectAsStateWithLifecycle()
     val watchedUiState by WatchedRepository.uiState.collectAsStateWithLifecycle()
-    val recommendations by RecommendationEngine.state.collectAsStateWithLifecycle()
+    val rawRecommendations by RecommendationEngine.state.collectAsStateWithLifecycle()
+    // Titles this profile marked Not Interested leave every recommendation list the moment they are marked, and the marks that apply
+    // are the shown state's own profile's, never whichever profile happens to be active while a switch is settling.
+    val feedbackVersion by com.nuvio.app.features.recommendations.PreferenceFeedbackRepository.version.collectAsStateWithLifecycle()
+    val activeProfileForRecs = ProfileRepository.state.collectAsStateWithLifecycle().value.activeProfile?.profileIndex ?: 1
+    val recommendations = remember(rawRecommendations, feedbackVersion, activeProfileForRecs) {
+        // While a switch settles the engine may still hold the previous profile's result: for this profile that is nothing.
+        val shown = rawRecommendations.forProfile(activeProfileForRecs)
+        val owner = shown.profileId ?: activeProfileForRecs
+        shown.excluding(com.nuvio.app.features.recommendations.PreferenceFeedbackRepository.suppressedKeys(owner))
+    }
     val fullyWatchedForBecause by WatchedRepository.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
     // Discovery rows leave out what the member has watched (Settings > Layout > Homescreen). The engine's TMDB keys cover
     // titles whose history entry is stored under a TMDB id rather than the IMDb id the row uses.
     val hideWatchedRows by HomeWatchedFilter.hideWatched.collectAsStateWithLifecycle()
     val rowWatchedKeys = remember(watchedUiState.watchedKeys, recommendations.watchedTmdbKeys) { watchedUiState.watchedKeys + recommendations.watchedTmdbKeys }
     val rowFinishedSeries = remember(fullyWatchedForBecause, recommendations.completedSeriesTmdbKeys) { fullyWatchedForBecause + recommendations.completedSeriesTmdbKeys }
+    // Titles the profile hid with "Not interested", and what a row may take in: extra pages obey the same rules as the first.
+    val rowOwner = rawRecommendations.profileId ?: ProfileRepository.activeProfileId
+    val hiddenTitleIds = remember(feedbackVersion, rowOwner) {
+        com.nuvio.app.features.recommendations.PreferenceFeedbackRepository.suppressedKeys(rowOwner).map { it.substringAfter(':') }.toSet()
+    }
+    val rowEligible: (MetaPreview) -> Boolean = remember(hideWatchedRows, rowWatchedKeys, rowFinishedSeries) {
+        { preview -> listOf(preview).withoutWatched(hideWatchedRows, rowWatchedKeys, rowFinishedSeries).isNotEmpty() }
+    }
+    // Adaptive row order (off by default): the rows under the anchors, ranked by how well they suit this profile's taste.
+    val adaptiveOrderEnabled by AdaptiveHomeSettings.enabled.collectAsStateWithLifecycle()
+    val adaptiveMemory = remember { AdaptiveOrderMemory() }
+    val rowTaste = recommendations.taste
+    fun rowRelevance(items: List<MetaPreview>): Double {
+        if (rowTaste.isEmpty || items.isEmpty()) return 0.0
+        return items.take(12).map { rowTaste.genreMatch(com.nuvio.app.features.recommendations.RecommendationInsights.genreIds(it.genres)) }.average()
+    }
+    // Microgenres this profile's taste leans towards (two at most), each a real list; none for a profile with no taste yet.
+    val homeMonth = remember { com.nuvio.app.features.watchprogress.CurrentDateProvider.todayIsoDate().drop(5).take(2).toIntOrNull() ?: 1 }
+    val microShelves by androidx.compose.runtime.produceState<List<com.nuvio.app.features.discovery.MicrogenreShelf>>(
+        emptyList(), activeProfileForRecs, rowTaste.genres.keys,
+    ) {
+        value = if (rowTaste.isEmpty) {
+            emptyList()
+        } else {
+            com.nuvio.app.features.discovery.MicrogenreRepository.visible(rowTaste.genres, homeMonth, limit = 2, onlyWithTaste = true)
+        }
+    }
     // Endless rows: scrolling to a TMDB row's end loads more, and a row that hiding watched titles left short is refilled.
     val endlessScope = rememberCoroutineScope()
     val endless = remember { EndlessRows(endlessScope) }
@@ -222,7 +261,7 @@ fun HomeScreen(
             while (rounds++ < HOME_REFILL_ROUNDS) {
                 val visible = endless.items(row.key, row.items).withoutWatched(true, rowWatchedKeys, rowFinishedSeries)
                 if (visible.size >= HOME_REFILL_TARGET || endless.isExhausted(row.key)) break
-                if (!endless.loadOnce(row.key, row.items, shownOnHome())) break
+                if (!endless.loadOnce(row.key, row.items, shownOnHome(), hiddenTitleIds, rowEligible)) break
             }
         }
     }
@@ -399,7 +438,16 @@ fun HomeScreen(
     val tmdbIndexVersion by WatchedTmdbIndex.version.collectAsStateWithLifecycle()
     val letterboxdViewings by LetterboxdRuntime.manager.engine.viewings.collectAsStateWithLifecycle()
     LaunchedEffect(watchedUiState.items.size) { WatchedTmdbIndex.resolveMissing(watchedUiState.items) }
-    LaunchedEffect(activeProfileId, watchedUiState.items.size, fullyWatchedForBecause, watchProgressUiState.entries.size, libraryUiState.items.size, tmdbIndexVersion, letterboxdViewings.size) {
+    // Reminders: record the stages whose day has passed, check a film whose date has come for a confirmed listing, and set up the
+    // notifications this profile's reminders still need.
+    LaunchedEffect(activeProfileId) {
+        com.nuvio.app.features.reminders.ReleaseReminderCenter.onAppOpened(activeProfileId, com.nuvio.app.features.watchprogress.WatchProgressClock.nowEpochMs())
+    }
+    // A finished viewing, a rating or a "not interested" mark moves this counter; ratings and history are keyed by their content,
+    // not by how many there are, so changing a rating without adding an entry still rebuilds the recommendations (the engine's own
+    // signature then decides whether anything really differs).
+    val tasteChanges by com.nuvio.app.features.recommendations.RecommendationSignals.tasteChanges.collectAsStateWithLifecycle()
+    LaunchedEffect(activeProfileId, watchedUiState.items, fullyWatchedForBecause, watchProgressUiState.entries, libraryUiState.items, tmdbIndexVersion, letterboxdViewings, tasteChanges) {
         installRecommendationEngine()
         RecommendationEngine.refresh(
             RecommendationInputs(
@@ -408,8 +456,9 @@ fun HomeScreen(
                 fullyWatchedSeriesKeys = fullyWatchedForBecause,
                 progress = watchProgressUiState.entries.map { it.toEvidence() },
                 saved = libraryUiState.items.map { it.toEvidence() },
-                ratings = letterboxdRatings(letterboxdViewings, activeProfileId),
+                ratings = com.nuvio.app.features.recommendations.consolidatedRatings(letterboxdViewings, activeProfileId),
                 extraWatchedMovieTmdb = WatchedTmdbIndex.tmdbIdsOf(watchedUiState.items),
+                feedback = com.nuvio.app.features.recommendations.PreferenceFeedbackRepository.reactionFingerprintInput(activeProfileId),
             ),
         )
     }
@@ -1296,7 +1345,7 @@ fun HomeScreen(
 
                         // Top 10 Today: films and series in one ranking (see HomeTrendingState.top10).
                         if (trending.top10.size >= 3) {
-                            rows += HomeRow(HomeRowIds.TOP10, "Top 10 Today", "home_top10", HOME_CATALOG_ROW_CONTENT_TYPE) {
+                            rows += HomeRow(HomeRowIds.TOP10, "Top 10 Today", "home_top10", HOME_CATALOG_ROW_CONTENT_TYPE, anchor = 0) {
                                 HomeTop10Row(
                                     items = trending.top10,
                                     sectionPadding = homeSectionPadding,
@@ -1318,6 +1367,7 @@ fun HomeScreen(
                                 if (recommendations.isPersonal) "Recommended For You" else "Acclaimed Picks to Start With",
                                 "home_recommended",
                                 HOME_CATALOG_ROW_CONTENT_TYPE,
+                                anchor = 1,
                             ) {
                                 NuvioShelfSection(
                                     title = if (recommendations.isPersonal) "Recommended For You" else "Acclaimed Picks to Start With",
@@ -1326,7 +1376,7 @@ fun HomeScreen(
                                     headerHorizontalPadding = homeSectionPadding,
                                     rowContentPadding = PaddingValues(horizontal = homeSectionPadding),
                                     key = { it.stableKey() },
-                                    onEndReached = { endless.more("recommended", recommendations.items, shownOnHome()) },
+                                    onEndReached = { endless.more("recommended", recommendations.items, shownOnHome(), hiddenTitleIds, rowEligible) },
                                 ) { pick ->
                                     HomePosterCard(
                                         item = pick,
@@ -1340,7 +1390,7 @@ fun HomeScreen(
 
                         // Explore Collections: this profile's selection for the week, with See All for the rest.
                         if (exploreRail.isNotEmpty() && onExploreCollectionClick != null) {
-                            rows += HomeRow(HomeRowIds.EXPLORE, "Explore Collections", "home_explore_collections", HOME_EXPLORE_ROW_CONTENT_TYPE) {
+                            rows += HomeRow(HomeRowIds.EXPLORE, "Explore Collections", "home_explore_collections", HOME_EXPLORE_ROW_CONTENT_TYPE, anchor = 2) {
                                 ExploreCollectionsRail(
                                     collections = exploreRail,
                                     sectionPadding = homeSectionPadding,
@@ -1369,7 +1419,7 @@ fun HomeScreen(
                             if (items.size >= HOME_MIN_UNWATCHED_ROW) row.copy(items = items) else null
                         }
                         curatedRows.forEachIndexed { rowIndex, row ->
-                            rows += HomeRow(HomeRowIds.curated(row.key), row.title, "home_curated_${row.key}", HOME_CATALOG_ROW_CONTENT_TYPE) {
+                            rows += HomeRow(HomeRowIds.curated(row.key), row.title, "home_curated_${row.key}", HOME_CATALOG_ROW_CONTENT_TYPE, relevance = rowRelevance(row.items)) {
                                 NuvioShelfSection(
                                     title = row.title,
                                     entries = row.items,
@@ -1377,7 +1427,7 @@ fun HomeScreen(
                                     headerHorizontalPadding = homeSectionPadding,
                                     rowContentPadding = PaddingValues(horizontal = homeSectionPadding),
                                     key = { it.stableKey() },
-                                    onEndReached = { endless.more(row.key, trending.rows.firstOrNull { it.key == row.key }?.items ?: row.items, shownOnHome()) },
+                                    onEndReached = { endless.more(row.key, trending.rows.firstOrNull { it.key == row.key }?.items ?: row.items, shownOnHome(), hiddenTitleIds, rowEligible) },
                                 ) { pick ->
                                     // Every third row switches to wide artwork, so Home isn't one poster rail after another.
                                     HomePosterCard(
@@ -1390,7 +1440,7 @@ fun HomeScreen(
                                 }
                             }
                             if (rowIndex == 1 && trending.comingSoon.isNotEmpty()) {
-                                rows += HomeRow(HomeRowIds.COMING_TO_DIGITAL, "Coming to Digital", "home_coming_to_digital", HOME_CATALOG_ROW_CONTENT_TYPE) {
+                                rows += HomeRow(HomeRowIds.COMING_TO_DIGITAL, "Coming to Digital", "home_coming_to_digital", HOME_CATALOG_ROW_CONTENT_TYPE, relevance = 0.3) {
                                     HomeComingToDigitalRow(
                                         items = trending.comingSoon,
                                         sectionPadding = homeSectionPadding,
@@ -1412,7 +1462,7 @@ fun HomeScreen(
                                 val personalKey = HomeRowIds.personal(allPicks.kind.name)
                                 val picks = allPicks.copy(items = endless.items(personalKey, allPicks.items).withoutWatched(hideWatchedRows, rowWatchedKeys, rowFinishedSeries))
                                 if (picks.items.size < HOME_MIN_UNWATCHED_PERSONAL_ROW) return@forEach
-                                rows += HomeRow(HomeRowIds.personal(picks.kind.name), picks.title, "home_personal_${picks.kind.name}", HOME_PERSONAL_ROW_CONTENT_TYPE) {
+                                rows += HomeRow(HomeRowIds.personal(picks.kind.name), picks.title, "home_personal_${picks.kind.name}", HOME_PERSONAL_ROW_CONTENT_TYPE, relevance = 1.0 - rows.size * 0.02) {
                                     NuvioShelfSection(
                                         title = picks.title,
                                         entries = picks.items,
@@ -1420,12 +1470,35 @@ fun HomeScreen(
                                         headerHorizontalPadding = homeSectionPadding,
                                         rowContentPadding = PaddingValues(horizontal = homeSectionPadding),
                                         key = { it.stableKey() },
-                                        onEndReached = { endless.more(personalKey, allPicks.items, shownOnHome()) },
+                                        onEndReached = { endless.more(personalKey, allPicks.items, shownOnHome(), hiddenTitleIds, rowEligible) },
                                     ) { pick ->
                                         LabeledPosterCard(
                                             item = pick,
                                             isWatched = WatchingState.isPosterWatched(rowWatchedKeys, pick, rowFinishedSeries),
                                             label = picks.labels[pick.id],
+                                            onClick = onPosterClick?.let { { it(pick) } },
+                                            onLongClick = onPosterLongClick?.let { { it(pick) } },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        microShelves.forEach { shelf ->
+                            val titles = shelf.items.withoutWatched(hideWatchedRows, rowWatchedKeys, rowFinishedSeries)
+                            if (titles.size >= 6) {
+                                rows += HomeRow(HomeRowIds.personal("mg:${shelf.def.id}"), shelf.def.title, "home_mg_${shelf.def.id}", HOME_CATALOG_ROW_CONTENT_TYPE, relevance = 0.8) {
+                                    NuvioShelfSection(
+                                        title = shelf.def.title,
+                                        entries = titles,
+                                        modifier = Modifier.padding(bottom = 12.dp),
+                                        headerHorizontalPadding = homeSectionPadding,
+                                        rowContentPadding = PaddingValues(horizontal = homeSectionPadding),
+                                        key = { it.stableKey() },
+                                    ) { pick ->
+                                        HomePosterCard(
+                                            item = pick,
+                                            isWatched = WatchingState.isPosterWatched(rowWatchedKeys, pick, rowFinishedSeries),
                                             onClick = onPosterClick?.let { { it(pick) } },
                                             onLongClick = onPosterLongClick?.let { { it(pick) } },
                                         )
@@ -1452,7 +1525,7 @@ fun HomeScreen(
                             } else {
                                 val section = sectionsMap[settingsItem.key]
                                 if (section != null && section.items.isNotEmpty()) {
-                                    rows += HomeRow(HomeRowIds.catalog(settingsItem.key), settingsItem.displayTitle, keyedSettingsItem.lazyKey, HOME_CATALOG_ROW_CONTENT_TYPE) {
+                                    rows += HomeRow(HomeRowIds.catalog(settingsItem.key), settingsItem.displayTitle, keyedSettingsItem.lazyKey, HOME_CATALOG_ROW_CONTENT_TYPE, relevance = rowRelevance(section.items)) {
                                         HomeCatalogRowSection(
                                             section = section,
                                             entries = section.items.take(HOME_CATALOG_PREVIEW_LIMIT),
@@ -1476,7 +1549,26 @@ fun HomeScreen(
                         // Published in the default order; the arrange screen applies the saved order itself, so it can
                         // show the default again after a reset.
                         HomeRowRegistry.publish(rows.map { HomeRowInfo(it.id, it.title) })
-                        val ordered = HomeRowOrder.apply(rows, homeSettingsUiState.rowOrder) { it.id }
+                        // The viewer's own arrangement always wins. Only with none, and with adaptive order switched on, are the rows below
+                        // the anchors ranked by taste, and nothing moves while the viewer is scrolling.
+                        val manualOrder = homeSettingsUiState.rowOrder
+                        val ordered = if (adaptiveOrderEnabled && manualOrder.isEmpty()) {
+                            val scrolling = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { homeListState.isScrollInProgress }
+                            val ids = com.nuvio.app.features.personalization.AdaptiveHomeOrder.orderIds(
+                                rows = rows.map {
+                                    com.nuvio.app.features.personalization.HomeRowEntry(it.id, anchorOrder = it.anchor, relevance = it.relevance)
+                                },
+                                previous = adaptiveMemory.last,
+                                adaptiveEnabled = true,
+                                userCustomizedOrder = false,
+                                isScrolling = scrolling,
+                            )
+                            adaptiveMemory.last = ids
+                            val byId = rows.associateBy { it.id }
+                            ids.mapNotNull(byId::get)
+                        } else {
+                            HomeRowOrder.apply(rows, manualOrder) { it.id }
+                        }
                         ordered.forEach { row ->
                             item(key = row.lazyKey, contentType = row.contentType) { row.content(this) }
                         }
@@ -1602,7 +1694,7 @@ private const val HOME_PERSONAL_ROW_CONTENT_TYPE = "home_personal_row"
 
 /** A poster with one quiet line under it ("Saved 4 months ago", "With Emily Blunt"); the poster itself is untouched. */
 @Composable
-private fun LabeledPosterCard(item: MetaPreview, label: String?, onClick: (() -> Unit)?, onLongClick: (() -> Unit)?, isWatched: Boolean = false) {
+internal fun LabeledPosterCard(item: MetaPreview, label: String?, onClick: (() -> Unit)?, onLongClick: (() -> Unit)?, isWatched: Boolean = false) {
     val width = com.nuvio.app.core.ui.rememberPosterCardStyleUiState().widthDp.dp
     Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         HomePosterCard(item = item, isWatched = isWatched, onClick = onClick, onLongClick = onLongClick)
@@ -2249,7 +2341,7 @@ internal fun CompletedSeriesCandidate.toContinueWatchingSeed(meta: com.nuvio.app
     )
 
 private fun ContinueWatchingItem.shouldDisplayInContinueWatching(): Boolean =
-    isNextUp || progressFraction < 0.995f
+    isNextUp || completionIsAuthoritative || progressFraction < 0.995f
 
 private fun CachedNextUpItem.toContinueWatchingItem(
     releaseEpochMs: Long?,
@@ -2420,5 +2512,9 @@ private class HomeRow(
     val title: String,
     val lazyKey: Any,
     val contentType: Any,
+    /** A fixed place when rows are ordered adaptively (Top 10, Recommended For You, Explore); null for the rest. */
+    val anchor: Int? = null,
+    /** How well the row suits the profile, 0 to 1, for adaptive ordering. */
+    val relevance: Double = 0.0,
     val content: @Composable LazyItemScope.() -> Unit,
 )

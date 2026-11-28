@@ -43,9 +43,11 @@ import nuvio.composeapp.generated.resources.player_skip_intro
 import nuvio.composeapp.generated.resources.player_skip_outro
 import nuvio.composeapp.generated.resources.player_skip_recap
 import nuvio.composeapp.generated.resources.player_skip_movie_credits
+import nuvio.composeapp.generated.resources.player_skip_to_bonus_scene
 import nuvio.composeapp.generated.resources.player_skip_to_post_credits
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.core.ui.glass.ambientLiquidGlass
+import com.nuvio.app.features.playback.SkipTargetKind
 
 @Composable
 fun SkipIntroButton(
@@ -56,13 +58,16 @@ fun SkipIntroButton(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     skipsToPostCredits: Boolean = false,
+    skipTargetKind: SkipTargetKind? = null,
 ) {
     var lastType by remember { mutableStateOf(interval?.type) }
     var lastSkipsToPostCredits by remember { mutableStateOf(skipsToPostCredits) }
+    var lastSkipTargetKind by remember { mutableStateOf(skipTargetKind) }
     val canSkip = interval?.internalSkipAction(emptyList()) != null
     if (canSkip) {
         lastType = interval?.type
         lastSkipsToPostCredits = skipsToPostCredits
+        lastSkipTargetKind = skipTargetKind
     }
     val shouldShow = canSkip && (!dismissed || controlsVisible)
 
@@ -137,7 +142,7 @@ fun SkipIntroButton(
                     modifier = Modifier.size(20.dp),
                 )
                 Text(
-                    text = skipLabel(lastType, lastSkipsToPostCredits),
+                    text = skipLabel(lastType, lastSkipsToPostCredits, lastSkipTargetKind),
                     color = Color.White,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(start = 8.dp),
@@ -166,11 +171,12 @@ fun SkipIntroButton(
 }
 
 @Composable
-private fun skipLabel(type: String?, skipsToPostCredits: Boolean): String =
+private fun skipLabel(type: String?, skipsToPostCredits: Boolean, kind: SkipTargetKind?): String =
     when (com.nuvio.app.features.playback.PlaybackSegmentType.fromRaw(type)) {
         com.nuvio.app.features.playback.PlaybackSegmentType.INTRO -> stringResource(Res.string.player_skip_intro)
         com.nuvio.app.features.playback.PlaybackSegmentType.CREDITS -> stringResource(
             when {
+                kind == SkipTargetKind.BONUS_SCENE -> Res.string.player_skip_to_bonus_scene
                 skipsToPostCredits -> Res.string.player_skip_to_post_credits
                 type?.trim()?.lowercase()?.replace('_', '-') == "movie-credits" -> Res.string.player_skip_movie_credits
                 else -> Res.string.player_skip_outro

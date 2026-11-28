@@ -117,6 +117,14 @@ class NextEpisodePlannerTest {
         assertEquals(BlockReason.Offline, p.blocked.single().reason)
     }
 
+    @Test fun unknownFreeSpaceDefersAutomaticDownloadsInsteadOfAssumingAHugeDisk() {
+        val unknown = goodConditions.copy(freeStorageBytes = 0L, storageKnown = false)
+        val p = plan(conditions = unknown, s = series(setOf(1)), entries = listOf(entry(1), entry(2)))
+        assertTrue(p.enqueue.isEmpty())
+        assertTrue(p.remove.isEmpty(), "an unknown amount of room is no reason to delete what the viewer has finished")
+        assertEquals(BlockReason.StorageUnknown, p.blocked.single().reason)
+    }
+
     @Test fun cellularRestrictionsAreHonouredAndCanBeRelaxed() {
         val cell = goodConditions.copy(onWifi = false)
         assertEquals(BlockReason.CellularRestricted, plan(conditions = cell, s = series(setOf(1)), entries = listOf(entry(1), entry(2))).blocked.single().reason)
@@ -449,5 +457,72 @@ class SmartDownloadHelpersTest {
         assertFalse(ReleaseDates.hasAired("2026-11-28", true, now))
         assertFalse(ReleaseDates.hasAired("2026-01-01", false, now), "the source says it is not available")
         assertTrue(ReleaseDates.hasAired(null, true, now)); assertFalse(ReleaseDates.hasAired("garbage", false, now))
+    }
+}
+
+class ForYouAttemptsAndBudgetTest {
+    private fun cand(key: String) = ForYouCandidate(key, null, relevance = 0.9, estimatedBytes = 1_000_000_000L, watched = false, downloadAvailable = true)
+    private val settings = SmartDownloadSettings(forYouEnabled = true, forYouMaxTitles = 3)
+    private val online = DeviceConditions(online = true, onWifi = true, freeStorageBytes = 50L * 1024 * 1024 * 1024)
+
+    private class History(val attempts: Map<String, AttemptRecord>) : SmartDownloadHistory {
+        override fun attempt(ref: OfflineRef) = attempts[ref.titleKey]
+        override fun forYou(profileId: Int, titleKey: String): ForYouHistoryRecord? = null
+    }
+
+    @Test
+    fun aTitleThatKeepsFailingWaitsOutItsBackoffAndThenStopsAtTheLimit() {
+        val now = 10_000_000L
+        val history = History(
+            mapOf(
+                "waiting" to AttemptRecord(attempts = 1, lastAttemptMs = now - 60_000L),
+                "exhausted" to AttemptRecord(attempts = SmartDownloadDefaults.MAX_ATTEMPTS, lastAttemptMs = 0L),
+                "ready" to AttemptRecord(attempts = 1, lastAttemptMs = now - 3_600_000L),
+            ),
+        )
+        val plan = ForYouPlanner.plan(settings, online, 1, listOf(cand("waiting"), cand("exhausted"), cand("ready"), cand("new")), emptyList(), history, now)
+        assertEquals(setOf("ready", "new"), plan.enqueue.map { it.titleKey }.toSet())
+        assertTrue(plan.blocked.any { it.subject == "waiting" && it.reason is BlockReason.RetryLater })
+        assertTrue(plan.blocked.any { it.subject == "exhausted" && it.reason == BlockReason.AttemptsExhausted })
+    }
+
+    private fun entry(key: String, status: OfflineStatus, bytes: Long, created: Long, origin: DownloadOrigin = DownloadOrigin.FOR_YOU, pinned: Boolean = false, profile: Int = 1) =
+        OfflineEntry(profile, key, null, origin, status, bytes, pinned = pinned, createdAtMs = created)
+
+    @Test
+    fun anUnfinishedAutomaticDownloadIsStoppedWhenTheLimitHasComeDownNewestFirst() {
+        val gb = 1024L * 1024 * 1024
+        val entries = listOf(
+            entry("done", OfflineStatus.COMPLETED, 3 * gb, 1),
+            entry("old", OfflineStatus.DOWNLOADING, 2 * gb, 2),
+            entry("new", OfflineStatus.DOWNLOADING, 2 * gb, 3),
+        )
+        val cancel = StorageBudget.cancelForBudget(SmartDownloadSettings(storageLimitBytes = 5 * gb), entries)
+        assertEquals(listOf("new"), cancel.map { it.titleKey })
+        assertTrue(StorageBudget.cancelForBudget(SmartDownloadSettings(storageLimitBytes = 10 * gb), entries).isEmpty())
+        assertTrue(StorageBudget.cancelForBudget(SmartDownloadSettings(storageLimitBytes = null), entries).isEmpty())
+    }
+
+    @Test
+    fun finishedManualAndPinnedDownloadsAreNeverTouchedByTheBudget() {
+        val gb = 1024L * 1024 * 1024
+        val entries = listOf(
+            entry("done", OfflineStatus.COMPLETED, 8 * gb, 1),
+            entry("mine", OfflineStatus.DOWNLOADING, 4 * gb, 2, origin = DownloadOrigin.MANUAL),
+            entry("kept", OfflineStatus.DOWNLOADING, 4 * gb, 3, pinned = true),
+        )
+        assertTrue(StorageBudget.cancelForBudget(SmartDownloadSettings(storageLimitBytes = 1 * gb), entries).isEmpty())
+    }
+
+    @Test
+    fun aProfileBudgetIsEnforcedForThatProfileOnly() {
+        val gb = 1024L * 1024 * 1024
+        val entries = listOf(
+            entry("a1", OfflineStatus.DOWNLOADING, 3 * gb, 1, profile = 1),
+            entry("a2", OfflineStatus.DOWNLOADING, 3 * gb, 2, profile = 1),
+            entry("b1", OfflineStatus.DOWNLOADING, 3 * gb, 3, profile = 2),
+        )
+        val cancel = StorageBudget.cancelForBudget(SmartDownloadSettings(storageLimitBytes = null, profileBudgetBytes = 4 * gb), entries)
+        assertEquals(listOf("a2"), cancel.map { it.titleKey })
     }
 }

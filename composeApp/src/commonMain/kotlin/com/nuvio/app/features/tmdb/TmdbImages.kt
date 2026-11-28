@@ -1,5 +1,8 @@
 package com.nuvio.app.features.tmdb
 
+import com.nuvio.app.features.personalization.ArtworkKind
+import com.nuvio.app.features.personalization.ArtworkOption
+import com.nuvio.app.features.personalization.ArtworkSelector
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -10,18 +13,48 @@ internal fun tmdbImageLanguages(language: String): String {
         .joinToString(",")
 }
 
-internal fun List<TmdbImage>.selectBestLocalizedImagePath(normalizedLanguage: String): String? {
+/**
+ * The best image for [kind]. The language rules decide which images are eligible (the viewer's own language with its region, then
+ * the language alone, then English, then textless, exactly as before); among the images of that best language, the shared
+ * [ArtworkSelector] picks by shape, resolution and how the community rated them, with a fixed tie-break so the choice never changes
+ * between visits. An image list without sizes (older caches) falls back to TMDB's own order.
+ */
+internal fun List<TmdbImage>.selectBestLocalizedImagePath(
+    normalizedLanguage: String,
+    kind: ArtworkKind = ArtworkKind.BACKDROP,
+    stableSeed: String = "",
+): String? {
     val languageCode = normalizedLanguage.substringBefore("-")
     val regionCode = normalizedLanguage.substringAfter("-", "").uppercase().takeIf { it.length == 2 }
         ?: defaultLanguageRegions[languageCode]
-    return filter { !it.filePath.isNullOrBlank() }.sortedWith(
-        compareByDescending<TmdbImage> { it.iso6391 == languageCode && it.iso31661 == regionCode }
-            .thenByDescending { it.iso6391 == languageCode && it.iso31661 == null }
-            .thenByDescending { it.iso6391 == languageCode }
-            .thenByDescending { it.iso6391 == "en" }
-            .thenByDescending { it.iso6391 == null },
-    ).firstOrNull()?.filePath?.trim()
+    fun tier(image: TmdbImage): Int = when {
+        image.iso6391 == languageCode && image.iso31661 == regionCode -> 0
+        image.iso6391 == languageCode && image.iso31661 == null -> 1
+        image.iso6391 == languageCode -> 2
+        image.iso6391 == "en" -> 3
+        image.iso6391 == null -> 4
+        else -> 5
+    }
+    val usable = filter { !it.filePath.isNullOrBlank() }
+    val bestTier = usable.minOfOrNull(::tier) ?: return null
+    val eligible = usable.filter { tier(it) == bestTier }
+    return eligible.pickWithArtworkSelector(kind, languageCode, stableSeed) ?: eligible.first().filePath?.trim()
 }
+
+/** The shared artwork rules applied to images that already share a language: null when none has a usable size. */
+private fun List<TmdbImage>.pickWithArtworkSelector(kind: ArtworkKind, preferredLanguage: String, stableSeed: String): String? =
+    ArtworkSelector.select(
+        options = mapNotNull { image ->
+            val path = image.filePath?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            ArtworkOption(
+                url = path, kind = kind, language = image.iso6391, width = image.width, height = image.height,
+                voteAverage = image.voteAverage, voteCount = image.voteCount,
+            )
+        },
+        kind = kind,
+        preferredLanguage = preferredLanguage,
+        stableSeed = stableSeed,
+    )
 
 internal fun List<TmdbImage>.selectTitleLogoPath(
     normalizedLanguage: String,
@@ -45,13 +78,14 @@ internal fun List<TmdbImage>.selectTitleLogoPath(
             else -> null
         }
     }
-    return asSequence()
+    val ranked = asSequence()
         .filter { !it.filePath.isNullOrBlank() }
         .mapNotNull { image -> rank(image)?.let { image to it } }
-        .minByOrNull { it.second }
-        ?.first
-        ?.filePath
-        ?.trim()
+        .toList()
+    val bestRank = ranked.minOfOrNull { it.second } ?: return null
+    val best = ranked.filter { it.second == bestRank }.map { it.first }
+    // Logos of the same language are told apart by resolution and community votes, never by anything about what they show.
+    return best.pickWithArtworkSelector(ArtworkKind.LOGO, languageCode, "") ?: best.first().filePath?.trim()
 }
 
 private val defaultLanguageRegions = mapOf(
@@ -71,4 +105,8 @@ internal data class TmdbImage(
     @SerialName("file_path") val filePath: String? = null,
     @SerialName("iso_639_1") val iso6391: String? = null,
     @SerialName("iso_3166_1") val iso31661: String? = null,
+    val width: Int = 0,
+    val height: Int = 0,
+    @SerialName("vote_average") val voteAverage: Double = 0.0,
+    @SerialName("vote_count") val voteCount: Int = 0,
 )

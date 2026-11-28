@@ -5,11 +5,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.features.player.skip.NextEpisodeInfo
@@ -29,44 +29,58 @@ class PlayerNextEpisodeTransitionTest {
     private val searching = mutableStateOf(false)
     private val countdown = mutableStateOf<Int?>(null)
     private val position = mutableStateOf(30_000L)
-    private var dismissals = 0
+    private val countdownProgress = mutableStateOf<Float?>(null)
+    private val countdownRemainingMs = mutableStateOf<Long?>(null)
+    private val watchCreditsChosen = mutableStateOf(false)
+    private var watchCreditsPresses = 0
 
     @Test
-    fun earlyNextEpisodeRequestShowsSearchAndCountdownUntilPlaybackStarts() {
-        showOverlays()
-        compose.onNodeWithText("Next Episode").assertDoesNotExist()
+    fun theNextEpisodeActionsShowFindingSourceThenTheCountdownUntilPlaybackStarts() {
+        showOverlays(visible = true)
+        compose.onNodeWithText("Watch Credits").assertIsDisplayed()
 
         compose.runOnIdle { searching.value = true }
-        compose.onNodeWithText("Finding source…").assertIsDisplayed()
-        compose.runOnIdle { position.value = 31_000L }
         compose.onNodeWithText("Finding source…").assertIsDisplayed()
 
         compose.runOnIdle {
             searching.value = false
             countdown.value = 3
+            countdownProgress.value = 0.4f
+            countdownRemainingMs.value = 3_000L
         }
-        compose.onNodeWithText("Playing via Source in 3s…").assertIsDisplayed()
-        compose.runOnIdle { countdown.value = 2 }
-        compose.onNodeWithText("Playing via Source in 2s…").assertIsDisplayed()
-        compose.runOnIdle { countdown.value = 1 }
-        compose.onNodeWithText("Playing via Source in 1s…").assertIsDisplayed()
-
-        compose.runOnIdle { countdown.value = null }
-        compose.onNodeWithText("Next Episode").assertDoesNotExist()
+        // The countdown is the Next Episode button itself: its label is steady and the countdown is its accessible description.
+        compose.onNodeWithText("Next Episode").assertIsDisplayed()
+        compose.onNode(hasContentDescription("Next episode starts in 3 seconds")).assertIsDisplayed()
+        compose.runOnIdle { countdown.value = 1; countdownRemainingMs.value = 1_000L }
+        compose.onNode(hasContentDescription("Next episode starts in 1 seconds")).assertIsDisplayed()
     }
 
     @Test
-    fun earlyNextEpisodeSearchCanBeDismissed() {
-        searching.value = true
-        showOverlays()
-
-        compose.onNodeWithText("Next Episode").performSemanticsAction(SemanticsActions.Dismiss) { it() }
-
-        compose.onNodeWithText("Next Episode").assertDoesNotExist()
-        compose.runOnIdle { assertEquals(1, dismissals) }
+    fun watchCreditsIsOfferedUntilChosenAndThenOnlyNextEpisodeRemains() {
+        showOverlays(visible = true)
+        compose.onNodeWithText("Watch Credits").performClick()
+        compose.runOnIdle { assertEquals(1, watchCreditsPresses) }
+        compose.runOnIdle { watchCreditsChosen.value = true }
+        compose.onNodeWithText("Watch Credits").assertDoesNotExist()
+        compose.onNodeWithText("Next Episode").assertIsDisplayed()
     }
 
-    private fun showOverlays() {
+    @Test
+    fun anUnairedNextEpisodeOffersNoPlayableAction() {
+        showOverlays(visible = true, aired = false)
+        compose.onNodeWithText("Next Episode").assertDoesNotExist()
+        compose.onNodeWithText("Watch Credits").assertDoesNotExist()
+        compose.onNodeWithText("Airs Sep 12").assertIsDisplayed()
+    }
+
+    @Test
+    fun nothingIsShownBeforeTheEndOfTheEpisodeLayerIsActive() {
+        showOverlays(visible = false)
+        compose.onNodeWithText("Next Episode").assertDoesNotExist()
+        compose.onNodeWithText("Watch Credits").assertDoesNotExist()
+    }
+
+    private fun showOverlays(visible: Boolean = false, aired: Boolean = true) {
         compose.setContent {
             NuvioTheme {
                 Box(Modifier.size(640.dp, 360.dp)) {
@@ -105,19 +119,19 @@ class PlayerNextEpisodeTransitionTest {
                         nextEpisodeInfo = NextEpisodeInfo(
                             videoId = "series:1:2", season = 1, episode = 2,
                             title = "Next episode", thumbnail = null, overview = null,
-                            released = null, hasAired = true, isWatched = false, unairedMessage = null,
+                            released = null, hasAired = aired, isWatched = false, unairedMessage = if (aired) null else "Airs Sep 12",
                         ),
-                        showNextEpisodeCard = false,
+                        showNextEpisodeCard = visible,
                         nextEpisodeAutoPlaySearching = searching.value,
                         nextEpisodeAutoPlaySourceName = "Source",
                         nextEpisodeAutoPlayCountdown = countdown.value,
+                        postPlayCountdownProgress = countdownProgress.value,
+                        postPlayCountdownRemainingMs = countdownRemainingMs.value,
                         blurUnwatchedEpisodes = false,
                         onPlayNextEpisode = {},
-                        onDismissNextEpisode = {
-                            dismissals++
-                            searching.value = false
-                            countdown.value = null
-                        },
+                        onDismissNextEpisode = {},
+                        watchCreditsChosen = watchCreditsChosen.value,
+                        onWatchCredits = { watchCreditsPresses++ },
                         errorMessage = null,
                         onDismissError = {},
                     )

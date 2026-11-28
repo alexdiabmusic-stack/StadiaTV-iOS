@@ -407,6 +407,8 @@ private fun LetterboxdTrackingPreferencesSection(isTablet: Boolean) {
                 icon = Icons.Rounded.RateReview, title = "Ask after each film", description = "Show a sheet to rate or review a film when you finish it.",
                 checked = settings.showPostWatchPrompt, enabled = tracking, isTablet = isTablet, onCheckedChange = { v -> change { it.copy(showPostWatchPrompt = v) } },
             )
+            // While the shared completion policy decides when a title is finished, a per-service percentage would do nothing, so it is not offered.
+            if (!com.nuvio.app.features.playback.PlaybackFeatureFlags.unifiedCompletion) {
             SettingsGroupDivider(isTablet = isTablet)
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = if (isTablet) 20.dp else 16.dp, vertical = if (isTablet) 16.dp else 14.dp).alpha(if (tracking) 1f else 0.5f)) {
                 Box(modifier = Modifier.size(if (isTablet) 42.dp else 36.dp), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.BarChart, contentDescription = null, tint = MaterialTheme.nuvio.colors.textPrimary, modifier = Modifier.size(24.dp)) }
@@ -422,6 +424,7 @@ private fun LetterboxdTrackingPreferencesSection(isTablet: Boolean) {
                         enabled = tracking, onSelect = { i -> change { it.copy(completionThreshold = listOf(0.90, 0.95, 0.98)[i]) } },
                     )
                 }
+            }
             }
         }
         val footer = if (!connected) "Connect your Letterboxd account to change these."

@@ -79,7 +79,19 @@ object ProfileRepository {
     private val _state = MutableStateFlow(ProfileState())
     val state: StateFlow<ProfileState> = _state.asStateFlow()
 
+    /**
+     * Moves on every time the active profile changes. A long operation (a download planning pass, a delivery) that began for one
+     * profile notes this and the profile id, and checks both again before it changes anything: a switch to another profile and
+     * back is still a switch, so it cannot carry on as if nothing happened.
+     */
+    var switchGeneration: Long = 0L
+        private set
+
     private var activeProfileIndex: Int = 1
+        set(value) {
+            if (field != value) switchGeneration += 1
+            field = value
+        }
     private var loadedCacheForUserId: String? = null
 
     val activeProfileId: Int get() = activeProfileIndex

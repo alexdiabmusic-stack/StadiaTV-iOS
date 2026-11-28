@@ -32,7 +32,7 @@ class EpisodeShuffleTest {
             val next = select(current = current)!!
             assertNotEquals(current, next.season to next.episode)
             played.add(next.episode!!)
-            current = next.season!! to next.episode
+            current = next.season!! to next.episode!!
         }
         played.chunked(8).forEach { assertEquals((1..8).toSet(), it.toSet()) }
         assertNotEquals(current, select(current = current).let { it?.season to it?.episode })
@@ -103,7 +103,7 @@ class EpisodeShuffleTest {
             }
             val next = select(current = current)!!
             played.add(next.episode!!)
-            current = next.season!! to next.episode
+            current = next.season!! to next.episode!!
         }
         assertEquals((1..8).toSet(), played)
     }

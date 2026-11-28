@@ -105,6 +105,13 @@ import com.nuvio.app.features.sportsfocus.RowShell
 import com.nuvio.app.features.sportsfocus.SportsNews
 import com.nuvio.app.features.sportsfocus.SportsSearchData
 import com.nuvio.app.features.sportsfocus.TeamRow
+import com.nuvio.app.features.home.stableKey
+import com.nuvio.app.features.library.LibraryRepository
+import com.nuvio.app.features.library.toMetaPreview
+import com.nuvio.app.features.watching.application.WatchingState
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.search_smart_matches
+import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.features.tmdb.TmdbSettingsRepository
 import com.nuvio.app.features.tmdb.buildTmdbUrl
 import com.nuvio.app.features.explore.CollectionSearch
@@ -207,6 +214,11 @@ internal class UniversalSearchModel {
     var music by mutableStateOf<List<SearchResult>>(emptyList())
     var podcasts by mutableStateOf<List<Podcast>>(emptyList())
     var searching by mutableStateOf(false)
+    /** Chips the viewer took off a described query; cleared whenever the text changes. */
+    var removedChips by mutableStateOf<Set<String>>(emptySet())
+    /** The answer to a described query ("crime series similar to Breaking Bad"), or null when the query is an ordinary search. */
+    var smart by mutableStateOf<com.nuvio.app.features.discovery.SmartSearchResult?>(null)
+    var smartLoading by mutableStateOf(false)
     /** The query the lists above answer, so a screen coming back doesn't search again. */
     var resultsFor by mutableStateOf<String?>(null)
     /** The query and filter the list was last scrolled to the top for. */
@@ -266,6 +278,12 @@ private fun UniversalSearchScreen(
     val q = query.trim()
     val active = q.length >= 2
     val scope = model.scope
+    // What a described query means, as chips the viewer can take off. A query with nothing to read in it (an ordinary title) is
+    // not structured and goes through exactly as typed; a described one gets one more section of matches, never fewer title results.
+    val currentYear = remember { com.nuvio.app.features.watchprogress.CurrentDateProvider.todayIsoDate().take(4).toIntOrNull() ?: 2026 }
+    val parsed = remember(q, model.removedChips, currentYear) {
+        model.removedChips.fold(com.nuvio.app.features.discovery.SearchQueryParser.parse(q, currentYear)) { acc, id -> acc.without(id) }
+    }
 
     val addonsUiState by AddonRepository.uiState.collectAsStateWithLifecycle()
     val uiState by SearchRepository.uiState.collectAsStateWithLifecycle()
@@ -328,6 +346,27 @@ private fun UniversalSearchScreen(
             .distinctUntilChanged()
             .filter { it && discoverUiState.canLoadMore && !discoverUiState.isLoading }
             .collect { SearchRepository.loadMoreDiscover() }
+    }
+
+    // The described search: names are looked up, TMDB is asked, and what only this device knows (watched, saved) is applied here.
+    val libraryForSearch by LibraryRepository.uiState.collectAsStateWithLifecycle()
+    val engineForSearch by com.nuvio.app.features.recommendations.RecommendationEngine.state.collectAsStateWithLifecycle()
+    LaunchedEffect(parsed, active) {
+        if (!active || !parsed.isStructured) { model.smart = null; model.smartLoading = false; return@LaunchedEffect }
+        delay(450)
+        model.smartLoading = true
+        val profileId = com.nuvio.app.features.profiles.ProfileRepository.activeProfileId
+        val watchedKeys = watchedUiState.watchedKeys +
+            engineForSearch.takeIf { it.profileId == profileId }?.watchedTmdbKeys.orEmpty()
+        val savedKeys = libraryForSearch.items.flatMapTo(HashSet()) { com.nuvio.app.features.recommendations.TitleIdentity.keys(it.toMetaPreview()) }
+        val filters = com.nuvio.app.features.discovery.SmartSearchFilters(
+            isWatched = { meta -> meta.preview?.let { WatchingState.isPosterWatched(watchedKeys, it, fullyWatchedSeriesKeys) } == true },
+            isSaved = { meta -> meta.preview?.let { p -> com.nuvio.app.features.recommendations.TitleIdentity.keys(p).any { it in savedKeys } } == true },
+        )
+        model.smart = runCatching {
+            com.nuvio.app.features.discovery.SmartSearch(com.nuvio.app.features.discovery.TmdbSmartSearchBackend).run(parsed, filters)
+        }.getOrNull()
+        model.smartLoading = false
     }
 
     // A new query or filter starts at the top, but coming back from a page keeps your place.
@@ -450,7 +489,7 @@ private fun UniversalSearchScreen(
                     Box(Modifier.padding(start = 16.dp, end = 16.dp + profileRoom)) {
                         NuvioInputField(
                             value = query,
-                            onValueChange = { model.query = it },
+                            onValueChange = { model.query = it; model.removedChips = emptySet() },
                             placeholder = if (ExperienceFeatures.MUSIC_ENABLED) "Movies, shows, actors, teams, music…" else "Movies, shows, actors, teams…",
                             shape = RoundedCornerShape(50),
                             leadingContent = { Icon(Icons.Rounded.Search, contentDescription = null, tint = tokens.colors.textMuted) },
@@ -458,7 +497,7 @@ private fun UniversalSearchScreen(
                             trailingContent = when {
                                 model.searching -> ({ CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp)) })
                                 query.isNotBlank() -> ({
-                                    IconButton(onClick = { model.query = "" }) {
+                                    IconButton(onClick = { model.query = ""; model.removedChips = emptySet() }) {
                                         Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 })
@@ -470,6 +509,14 @@ private fun UniversalSearchScreen(
                     if (q.isNotBlank()) {
                         LazyRow(contentPadding = PaddingValues(horizontal = NuvioTokens.Space.s16), horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8)) {
                             items(UniversalScope.entries.filter { it != UniversalScope.Music || ExperienceFeatures.MUSIC_ENABLED }, key = { it.name }) { s -> SearchPill(s.label, selected = scope == s, onClick = { model.scope = s }) }
+                        }
+                        if (parsed.isStructured) {
+                            Spacer(Modifier.height(8.dp))
+                            SmartSearchChips(
+                                chips = parsed.chips,
+                                notFound = model.smart?.notFound.orEmpty(),
+                                onRemove = { chip -> model.removedChips = model.removedChips + chip.id },
+                            )
                         }
                         Spacer(Modifier.height(10.dp))
                     } else {
@@ -553,6 +600,32 @@ private fun UniversalSearchScreen(
                         }
                     }
                     return@NuvioScreen
+                }
+
+                // ---- matches for a described query: above the exact-title results, which stay exactly as they were
+                val smartItems = model.smart?.items.orEmpty().mapNotNull { it.preview }
+                if (show(UniversalScope.Media) && parsed.isStructured && (smartItems.isNotEmpty() || model.smartLoading)) {
+                    item(key = "smart-matches") {
+                        if (smartItems.isEmpty()) {
+                            HomeSkeletonRow(modifier = Modifier.padding(horizontal = sectionPadding))
+                        } else {
+                            com.nuvio.app.core.ui.NuvioShelfSection(
+                                title = stringResource(Res.string.search_smart_matches),
+                                entries = smartItems,
+                                modifier = Modifier.padding(bottom = 12.dp),
+                                headerHorizontalPadding = sectionPadding,
+                                rowContentPadding = PaddingValues(horizontal = sectionPadding),
+                                key = { it.stableKey() },
+                            ) { pick ->
+                                com.nuvio.app.features.home.components.HomePosterCard(
+                                    item = pick,
+                                    isWatched = WatchingState.isPosterWatched(watchedUiState.watchedKeys, pick, fullyWatchedSeriesKeys),
+                                    onClick = onPosterClick?.let { { it(pick) } },
+                                    onLongClick = onPosterLongClick?.let { { it(pick) } },
+                                )
+                            }
+                        }
+                    }
                 }
 
                 // ---- movies & shows

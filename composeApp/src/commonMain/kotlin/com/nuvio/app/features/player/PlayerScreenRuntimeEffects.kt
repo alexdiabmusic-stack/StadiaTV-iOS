@@ -30,6 +30,7 @@ import com.nuvio.app.features.player.skip.PlayerNextEpisodeRules
 import com.nuvio.app.features.player.skip.SkipIntroRepository
 import com.nuvio.app.features.player.skip.SkipInterval
 import com.nuvio.app.features.player.skip.segmentCategory
+import com.nuvio.app.features.player.skip.toPlaybackSegment
 import com.nuvio.app.features.player.skip.shouldAutoSkip
 import com.nuvio.app.features.player.skip.internalSkipAction
 import com.nuvio.app.features.player.skip.intervalsAtSeekPositions
@@ -482,6 +483,27 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         }
     }
 
+    // One viewing session per title the player opens. Playing the next episode ends this one and begins another; closing the
+    // player ends it, so a late sample can never reach a different title, and reopening a finished title is a new viewing.
+    DisposableEffect(profileId, parentMetaId, activeVideoId, activeSeasonNumber, activeEpisodeNumber) {
+        val generation = if ((isMoviePlayback || isEpisodePlayback) && shouldTrackWatchProgress) {
+            com.nuvio.app.features.watchprogress.PlaybackCompletionRuntime.begin(playbackSession)
+        } else {
+            null
+        }
+        completionGeneration = generation
+        onDispose {
+            com.nuvio.app.features.watchprogress.PlaybackCompletionRuntime.end(generation)
+            if (completionGeneration == generation) completionGeneration = null
+        }
+    }
+
+    // A new stream or another engine (a fallback, a switch from the player menu) is the same viewing, with a fresh start for
+    // what counts as played: whatever jump the restart makes is not watching.
+    LaunchedEffect(activeSourceUrl, activeSourceAudioUrl, playbackEngineOverride) {
+        com.nuvio.app.features.watchprogress.PlaybackCompletionRuntime.interrupt(completionGeneration)
+    }
+
     // Smart Downloads must not remove a finished download that is open in the player; it looks again once playback ends.
     DisposableEffect(activeVideoId) {
         com.nuvio.app.features.downloads.DownloadsRepository.setNowPlaying(activeVideoId)
@@ -597,13 +619,15 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
             isEnded = playbackSnapshot.isEnded,
         )
         // Letterboxd: a movie counts as watched from what actually played, never from a seek. Cheap without an account.
-        if (isMoviePlayback && shouldTrackWatchProgress) {
+        // While the shared policy decides, both services are told through its completion event instead of their own trackers.
+        val servicesUseOwnTrackers = !com.nuvio.app.features.playback.PlaybackFeatureFlags.unifiedCompletion
+        if (servicesUseOwnTrackers && isMoviePlayback && shouldTrackWatchProgress) {
             com.nuvio.app.features.letterboxd.LetterboxdRuntime.onPlayerSnapshot(
                 profileId = profileId, metaId = parentMetaId, title = title, poster = args.poster, snapshot = playbackSnapshot,
             )
         }
         // Serializd: an episode counts as watched from what actually played, never from a seek. Cheap without an account.
-        if (isEpisodePlayback && shouldTrackWatchProgress) {
+        if (servicesUseOwnTrackers && isEpisodePlayback && shouldTrackWatchProgress) {
             com.nuvio.app.features.serializd.SerializdRuntime.onPlayerSnapshot(
                 profileId = profileId, metaId = parentMetaId, season = activeSeasonNumber ?: 0, episode = activeEpisodeNumber ?: 0,
                 showName = title, episodeTitle = activeEpisodeTitle, poster = args.poster, snapshot = playbackSnapshot,
@@ -611,7 +635,7 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         }
         // The shared completion policy watches what really played. It only observes until its flag is on.
         if ((isMoviePlayback || isEpisodePlayback) && shouldTrackWatchProgress) {
-            com.nuvio.app.features.watchprogress.PlaybackCompletionRuntime.onSnapshot(playbackSession, playbackSnapshot, skipIntervals)
+            com.nuvio.app.features.watchprogress.PlaybackCompletionRuntime.onSnapshot(completionGeneration, playbackSession, playbackSnapshot, skipIntervals)
         }
         if (playbackSnapshot.isEnded) {
             flushWatchProgress(TrackingScrobbleAction.STOP)
@@ -691,10 +715,15 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         }
     }
 
-    LaunchedEffect(
-        activeVideoId, parentMetaId, parentMetaType, contentType, activeSeasonNumber, activeEpisodeNumber,
-        playerSettingsUiState.skipIntroEnabled, networkCondition,
-    ) {
+    // The lookup does not depend on the Skip Intro preference: credits and protected scenes feed completion and Post-Play whether or
+    // not the Skip button is on. The preference only decides whether a Skip button (or an automatic skip) is shown.
+    // A new episode or title is a new media session, and only then does what belongs to the old one go: the markers, a dismissed
+    // card, Watch Credits, a pending "still watching" prompt. This is keyed on the media alone, so a change of network, a
+    // Skip Intro preference or the end of the file can never clear an explicit Watch Credits.
+    LaunchedEffect(activeVideoId, parentMetaId, parentMetaType, contentType, activeSeasonNumber, activeEpisodeNumber) {
+        skipEditionEpoch += 1
+        apiSkipIntervalsDurationMs = 0L
+        skipEditionDurationMs = 0L
         skipIntervals = emptyList()
         apiSkipIntervals = emptyList()
         clearChapterSkipState()
@@ -704,27 +733,32 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         skipIntervalDismissed = false
         showNextEpisodeCard = false
         nextEpisodeCardDismissed = false
-        // A new episode or title is a new media session: Watch Credits and a pending prompt belong to the old one.
         watchCreditsChosen = false
         stillWatchingPending = false
+        postPlayLastTickMs = 0L
         cancelNextEpisodeAutoPlay()
+    }
+
+    // The lookup repeats when the network comes back, without disturbing anything the viewer has chosen.
+    LaunchedEffect(
+        activeVideoId, parentMetaId, parentMetaType, contentType, activeSeasonNumber, activeEpisodeNumber, networkCondition,
+    ) {
+        val lookupEpoch = skipEditionEpoch
 
         val season = activeSeasonNumber
         val episode = activeEpisodeNumber
         val vid = activeVideoId
-        if (!playerSettingsUiState.skipIntroEnabled) return@LaunchedEffect
+        // What the stream's length was when this question was asked: an answer asked before it was known is replaced by one fitted to it.
+        val askedWithDurationMs = playbackSnapshot.durationMs.takeIf { it >= 121_000L } ?: 0L
         if ((contentType ?: parentMetaType).equals("movie", ignoreCase = true)) {
             val api = SkipIntroRepository.getMovieSkipIntervals(
                 contentId = parentMetaId,
                 videoId = vid,
+                requireSkipIntroEnabled = false,
                 // Providers answer one after another; each result is shown as it arrives.
-                onUpdate = { update ->
-                    apiSkipIntervals = update
-                    recomputeMergedSkipIntervals()
-                },
+                onUpdate = { update -> acceptApiSkipIntervals(update, lookupEpoch, askedWithDurationMs) },
             )
-            apiSkipIntervals = api
-            recomputeMergedSkipIntervals()
+            acceptApiSkipIntervals(api, lookupEpoch, askedWithDurationMs)
             return@LaunchedEffect
         }
         if (season == null || episode == null || vid == null) return@LaunchedEffect
@@ -742,33 +776,28 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
                 when {
                     vid.startsWith("mal:") -> {
                         val malId = vid.removePrefix("mal:").substringBefore(':')
-                        SkipIntroRepository.getSkipIntervalsForMal(malId = malId, episode = episode, imdbId = imdbFromContent, imdbSeason = season, imdbEpisode = episode)
+                        SkipIntroRepository.getSkipIntervalsForMal(malId = malId, episode = episode, requireSkipIntroEnabled = false, imdbId = imdbFromContent, imdbSeason = season, imdbEpisode = episode)
                     }
                     vid.startsWith("kitsu:") -> {
                         val kitsuId = vid.removePrefix("kitsu:").substringBefore(':')
-                        SkipIntroRepository.getSkipIntervalsForKitsu(kitsuId = kitsuId, episode = episode, imdbId = imdbFromContent, imdbSeason = season, imdbEpisode = episode)
+                        SkipIntroRepository.getSkipIntervalsForKitsu(kitsuId = kitsuId, episode = episode, requireSkipIntroEnabled = false, imdbId = imdbFromContent, imdbSeason = season, imdbEpisode = episode)
                     }
                     else -> SkipIntroRepository.getSkipIntervals(
                         imdbId = vid.substringBefore(':').takeIf { it.startsWith("tt") },
                         season = season,
                         episode = episode,
-                        onUpdate = { update ->
-                            apiSkipIntervals = update
-                            recomputeMergedSkipIntervals()
-                        },
+                        requireSkipIntroEnabled = false,
+                        onUpdate = { update -> acceptApiSkipIntervals(update, lookupEpoch, askedWithDurationMs) },
                     )
                 }
             }
-            apiSkipIntervals = intervals ?: return@launch
-            recomputeMergedSkipIntervals()
+            acceptApiSkipIntervals(intervals ?: return@launch, lookupEpoch, askedWithDurationMs)
         }
     }
 
-    // "Are you still watching?": the viewer being present is any real input, never an automatic skip. Showing the controls
-    // (touch, click or a remote key) and an explicit seek or skip both count.
-    LaunchedEffect(controlsVisible) {
-        if (controlsVisible) UnattendedViewing.noteInteraction()
-    }
+    // "Are you still watching?": the viewer being present is a real input (a touch, a click, a key or remote button, observed at the
+    // player's root), an explicit seek or a skip. The controls merely becoming visible does not count: the player shows them by
+    // itself when an episode starts, and that is not someone being there.
     LaunchedEffect(lastManualSkipSeekPositions) {
         if (lastManualSkipSeekPositions != null) UnattendedViewing.noteInteraction()
     }
@@ -776,9 +805,28 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
     // Once the real duration is known, ask SkipDB again with it: it can then report an exact or shifted match instead of
     // "agnostic", and anything that does not fit this video is dropped. Cancelled with the episode, so a late answer can
     // never land on the next one.
-    val skipDurationKnown = playbackSnapshot.durationMs >= 121_000L
-    LaunchedEffect(activeVideoId, parentMetaId, skipDurationKnown, playerSettingsUiState.skipIntroEnabled) {
-        if (!skipDurationKnown || !playerSettingsUiState.skipIntroEnabled || isNetworkOffline()) return@LaunchedEffect
+    //
+    // The markers describe one cut of the title. When the stream's length says it is a materially different cut (another edition, a
+    // fallback stream with other credits), the markers made for the old one are dropped where they no longer fit, the epoch moves on
+    // so a late answer for the old cut is ignored, and the lookup is repeated for the new length: not just the first time a
+    // duration is known.
+    val reportedDurationMs = playbackSnapshot.durationMs.takeIf { it >= 121_000L } ?: 0L
+    LaunchedEffect(activeVideoId, parentMetaId, reportedDurationMs) {
+        if (reportedDurationMs == 0L) return@LaunchedEffect
+        if (skipEditionDurationMs != 0L && com.nuvio.app.features.playback.PlaybackEditions.sameCut(skipEditionDurationMs, reportedDurationMs)) return@LaunchedEffect
+        val newCut = skipEditionDurationMs != 0L
+        skipEditionDurationMs = reportedDurationMs
+        if (newCut) {
+            skipEditionEpoch += 1
+            apiSkipIntervalsDurationMs = 0L
+            skipChaptersComputedForDuration = 0L
+            val fits = com.nuvio.app.features.playback.PlaybackSegments
+                .validFor(apiSkipIntervals.mapNotNull { it.toPlaybackSegment() }, reportedDurationMs)
+            apiSkipIntervals = apiSkipIntervals.filter { interval -> interval.toPlaybackSegment()?.let { it in fits } == true }
+            recomputeMergedSkipIntervals()
+        }
+        if (isNetworkOffline()) return@LaunchedEffect
+        val epoch = skipEditionEpoch
         val isMovie = (contentType ?: parentMetaType).equals("movie", ignoreCase = true)
         val imdb = (activeVideoId?.substringBefore(':')?.takeIf { it.startsWith("tt") }) ?: parentMetaId.takeIf { it.startsWith("tt") }
             ?: return@LaunchedEffect
@@ -787,10 +835,9 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
             imdbId = imdb,
             season = if (isMovie) null else activeSeasonNumber,
             episode = if (isMovie) null else activeEpisodeNumber,
-            durationMs = playbackSnapshot.durationMs,
+            durationMs = reportedDurationMs,
         ) ?: return@LaunchedEffect
-        apiSkipIntervals = refined
-        recomputeMergedSkipIntervals()
+        acceptApiSkipIntervals(refined, epoch, reportedDurationMs)
     }
 
     LaunchedEffect(
@@ -800,7 +847,8 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         lastManualSkipSeekPositions,
     ) {
         recomputeChapterSkipIntervalsIfNeeded()
-        if (skipIntervals.isEmpty()) {
+        // The markers are kept for credits and completion either way; the Skip button and auto-skip follow the preference.
+        if (skipIntervals.isEmpty() || !playerSettingsUiState.skipIntroEnabled) {
             activeSkipInterval = null
             return@LaunchedEffect
         }
@@ -812,7 +860,7 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         val durationMs = playbackSnapshot.durationMs
         val eligible = skipIntervals.mapNotNull { interval ->
             if (!interval.isEligibleForSkipButton(positionSec, offsetSeconds)) return@mapNotNull null
-            val action = interval.internalSkipAction(skipIntervals, durationMs) ?: return@mapNotNull null
+            val action = interval.internalSkipAction(skipIntervals, durationMs, playbackSnapshot.positionMs) ?: return@mapNotNull null
             interval to action
         }
         val current = (eligible.filter { (interval, _) -> positionSec >= interval.startTime }.ifEmpty { eligible })
@@ -948,6 +996,8 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         }
     }
 
+    // The end-of-episode layer is the shared state machine's. It is asked again whenever something it reads changes, so the actions
+    // appear, and a request is cancelled, the moment the player says so ...
     LaunchedEffect(
         activePlaybackKey,
         playbackSnapshot,
@@ -962,20 +1012,23 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         playerSettingsUiState.nextEpisodeThresholdMinutesBeforeEnd,
         playerSettingsUiState.streamAutoPlayNextEpisodeEnabled,
         nextEpisodeCardDismissed,
+        watchCreditsChosen,
+        stillWatchingPending,
+        nextEpisodeAutoPlaySearching,
+        preparedNextEpisode,
+        movieRecommendationStage,
+        movieRecommendationDismissedStage,
+        postPlayPicks,
     ) {
-        val shouldShow = nextEpisodeInfo != null && !nextEpisodeCardDismissed && isAtNextEpisodeThreshold()
-        if (nextEpisodeAutoPlayAutomatic &&
-            (!shouldShow || !playerSettingsUiState.streamAutoPlayNextEpisodeEnabled)
-        ) {
-            cancelNextEpisodeAutoPlay()
-        }
-        if (shouldShow && !showNextEpisodeCard) {
-            showNextEpisodeCard = true
-            if (playerSettingsUiState.streamAutoPlayNextEpisodeEnabled && nextEpisodeInfo?.hasAired == true && !isPartyControlLocked && !watchCreditsChosen) {
-                playNextEpisode(automatic = true)
-            }
-        } else if (!shouldShow) {
-            showNextEpisodeCard = false
+        updatePostPlay()
+    }
+
+    // ... and, while a countdown is running, about four times a second so its progress moves. Pausing freezes the countdown; leaving
+    // the media (or the player) ends the loop with this effect.
+    LaunchedEffect(nextEpisodeReadySinceMs != null, activeVideoId) {
+        while (nextEpisodeReadySinceMs != null) {
+            updatePostPlay()
+            delay(POST_PLAY_TICK_MS)
         }
     }
 
@@ -983,31 +1036,18 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         playbackSnapshot.positionMs,
         playbackSnapshot.durationMs,
         playbackSnapshot.isEnded,
-        playerMeta?.moreLikeThis,
+        postPlayPicks,
         watchedUiState.watchedKeys,
         movieRecommendationDismissedStage,
         playerSettingsUiState.movieRecommendationsEnabled,
         skipIntervals,
+        postPlayDecision.state,
     ) {
-        if (!isMoviePlayback || !playerSettingsUiState.movieRecommendationsEnabled || movieRecommendationCandidates.isEmpty()) {
-            showMovieRecommendationCard = false
-            movieRecommendationStage = 0
-            return@LaunchedEffect
-        }
-        val stage = PlayerNextEpisodeRules.movieRecommendationStage(
-            positionMs = playbackSnapshot.positionMs,
-            durationMs = playbackSnapshot.durationMs,
-            isEnded = playbackSnapshot.isEnded,
-            creditsStartMs = PlayerNextEpisodeRules.creditsStartMs(skipIntervals, playbackSnapshot.durationMs),
-            protectedSceneAhead = PlayerNextEpisodeRules.protectedSceneAhead(
-                skipIntervals, playbackSnapshot.positionMs, playbackSnapshot.durationMs,
-            ),
-        )
-        if (stage == 0 && movieRecommendationDismissedStage != 0) {
-            movieRecommendationDismissedStage = 0
-        }
-        movieRecommendationStage = stage
-        showMovieRecommendationCard = stage > movieRecommendationDismissedStage
+        updateMovieRecommendation()
+        // Whether the video steps back into a window is decided here, not while composing: a recomposition on every position update
+        // would redraw the whole player four times a second.
+        val cinematic = postPlayCinematic
+        if (postPlayCinematicActive != cinematic) postPlayCinematicActive = cinematic
     }
 }
 
@@ -1241,3 +1281,5 @@ private fun SkipInterval.isIntroLikeSkipInterval(): Boolean =
 
 private const val CREDENTIAL_REFRESH_POLL_COUNT = 30
 private const val CREDENTIAL_REFRESH_POLL_INTERVAL_MS = 500L
+
+private const val POST_PLAY_TICK_MS = 250L

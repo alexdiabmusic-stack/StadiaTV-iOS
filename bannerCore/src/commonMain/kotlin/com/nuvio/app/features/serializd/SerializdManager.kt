@@ -447,6 +447,26 @@ class SerializdManager(
      * tracking is off. Never blocks: a completion is handed to a background task. Completion follows the same rules as films on
      * Letterboxd: only playing time counts, a seek does not, and stopping the player never completes an episode.
      */
+    /**
+     * An episode the shared completion policy has finished. [viewingKey] is the policy's id for this viewing, so the same viewing is
+     * one watch however many times it is delivered. Used instead of [playbackSample] while the policy decides. Returns true once the
+     * viewing is handed to the sync engine, which keeps it and retries it on its own.
+     */
+    suspend fun onSharedCompletion(
+        profileId: Int, showTmdbId: Int, seasonNumber: Int, episodeNumber: Int, showName: String, episodeTitle: String?, posterUrl: String?,
+        viewingKey: String, completedAtMs: Long, watchedFraction: Double,
+    ): Boolean {
+        if (accounts.value[profileId] == null || showTmdbId <= 0 || seasonNumber < 0 || episodeNumber <= 0) return false
+        if (!settingsOf(profileId).autoTrackEpisodes) return false
+        val watch = engine.onCompletion(
+            SerializdCompletion(viewingKey, profileId, showTmdbId, seasonNumber, listOf(episodeNumber), showName, episodeTitle, completedAtMs, watchedFraction),
+            posterUrl, isFavorite(profileId, showTmdbId),
+        )
+        if (watch != null) _finished.emit(watch)
+        engine.processPending()
+        return true
+    }
+
     fun playbackSample(
         profileId: Int, showTmdbId: Int, seasonNumber: Int, episodeNumber: Int, showName: String, episodeTitle: String?, posterUrl: String?,
         positionMs: Long, durationMs: Long, isPlaying: Boolean, isEnded: Boolean,

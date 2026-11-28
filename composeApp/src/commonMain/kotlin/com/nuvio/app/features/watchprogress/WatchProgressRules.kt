@@ -169,10 +169,16 @@ internal fun shouldReplaceProgressSnapshotEntry(
     return normalizedCandidate.lastUpdatedEpochMs > normalizedExisting.lastUpdatedEpochMs
 }
 
+/**
+ * A completed row becomes watched history here, except one the shared completion policy completed: that viewing becomes history
+ * through its completion event (see CompletionDelivery), so it is delivered once, with the same retry as every other consumer.
+ */
 internal fun shouldCascadeCompletedProgressToWatchedHistory(
     entry: WatchProgressEntry,
     providerOwnsCompletedHistory: Boolean,
-): Boolean = !providerOwnsCompletedHistory && entry.normalizedCompletion().isCompleted
+): Boolean = !providerOwnsCompletedHistory && entry.normalizedCompletion().let {
+    it.isCompleted && it.completionBasis != WatchProgressCompletionBasis.POLICY_COMPLETE
+}
 
 internal fun String?.isSeriesTypeForContinueWatching(): Boolean =
     equals("series", ignoreCase = true) || equals("tv", ignoreCase = true)

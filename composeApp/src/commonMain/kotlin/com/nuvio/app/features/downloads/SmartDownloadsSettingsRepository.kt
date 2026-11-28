@@ -25,6 +25,7 @@ object SmartDownloadsSettingsRepository {
     @Serializable
     private data class Stored(
         val nextEpisodeEnabled: Boolean = false,
+        val forYouEnabled: Boolean = false,
         /** 0 means no limit. */
         val storageLimitGb: Int = 10,
         val quality: String = DownloadQuality.STANDARD.name,
@@ -46,6 +47,7 @@ object SmartDownloadsSettingsRepository {
         val stored = CoreKeyValue.getString(STORE, KEY)?.let { runCatching { json.decodeFromString(Stored.serializer(), it) }.getOrNull() } ?: return
         _settings.value = SmartDownloadSettings(
             nextEpisodeEnabled = stored.nextEpisodeEnabled,
+            forYouEnabled = stored.forYouEnabled,
             storageLimitBytes = if (stored.storageLimitGb <= 0) null else stored.storageLimitGb * GIB,
             quality = DownloadQuality.entries.firstOrNull { it.name == stored.quality } ?: DownloadQuality.STANDARD,
             upcomingEpisodes = stored.upcomingEpisodes,
@@ -53,20 +55,15 @@ object SmartDownloadsSettingsRepository {
         )
     }
 
-    /**
-     * What the planners are given: the saved choices plus the existing mobile-data setting. Downloads for You has no switch
-     * yet, so it is held off here whatever is saved.
-     */
+    /** What the planners are given: the saved choices plus the existing mobile-data setting. */
     fun effective(): SmartDownloadSettings {
         ensureLoaded()
         DownloadsSettingsRepository.ensureLoaded()
-        return _settings.value.copy(
-            wifiOnly = !DownloadsSettingsRepository.allowMobileDataDownloads.value,
-            forYouEnabled = false,
-        )
+        return _settings.value.copy(wifiOnly = !DownloadsSettingsRepository.allowMobileDataDownloads.value)
     }
 
     fun setNextEpisodeEnabled(enabled: Boolean) = update { it.copy(nextEpisodeEnabled = enabled) }
+    fun setForYouEnabled(enabled: Boolean) = update { it.copy(forYouEnabled = enabled) }
     fun setStorageLimitGb(gb: Int) = update { it.copy(storageLimitBytes = if (gb <= 0) null else gb * GIB) }
     fun setQuality(quality: DownloadQuality) = update { it.copy(quality = quality) }
     fun setUpcomingEpisodes(count: Int) = update { it.copy(upcomingEpisodes = count.coerceIn(1, 3)) }
@@ -83,6 +80,7 @@ object SmartDownloadsSettingsRepository {
                 Stored.serializer(),
                 Stored(
                     nextEpisodeEnabled = next.nextEpisodeEnabled,
+                    forYouEnabled = next.forYouEnabled,
                     storageLimitGb = next.storageLimitBytes?.let { (it / GIB).toInt() } ?: 0,
                     quality = next.quality.name,
                     upcomingEpisodes = next.upcoming,

@@ -20,6 +20,8 @@ internal data class PlayerScreenArgs(
     val onOpenInExternalPlayer: ((ExternalPlayerPlaybackRequest) -> Unit)?,
     val onOpenExternalUrl: ((String) -> Unit)?,
     val onOpenMetaDetails: ((com.nuvio.app.features.home.MetaPreview) -> Unit)? = null,
+    /** Starts another title from the Post-Play panel (a film plays straight away, a series resumes or starts). */
+    val onPlayMeta: ((com.nuvio.app.features.home.MetaPreview) -> Unit)? = null,
     val modifier: Modifier,
     val logo: String?,
     val poster: String?,

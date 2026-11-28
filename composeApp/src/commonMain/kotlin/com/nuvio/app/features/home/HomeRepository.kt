@@ -16,7 +16,16 @@ import com.nuvio.app.features.collection.catalogRouteKey
 import com.nuvio.app.features.collection.findCollectionCatalog
 import com.nuvio.app.features.servers.ServerCatalog
 import com.nuvio.app.features.trakt.TraktPublicListSourceResolver
+import com.nuvio.app.features.downloads.CoreKeyValueStateStore
+import com.nuvio.app.features.personalization.HeroCandidate
+import com.nuvio.app.features.personalization.HeroHistory
+import com.nuvio.app.features.personalization.HeroSelector
+import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.recommendations.RecommendationEngine
+import com.nuvio.app.features.recommendations.TitleIdentity
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.daysUntil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -283,15 +292,13 @@ object HomeRepository {
         val sections = entries.map { (_, section) -> section }
 
         val catalogHeroItems = if (snapshot.heroEnabled) {
-            val heroRandom = Random((requestKey?.hashCode() ?: 0).absoluteValue + 1)
             currentDefinitions
                 .filter { definition -> preferences[definition.key]?.heroSourceEnabled != false }
                 .mapNotNull { definition -> cachedSections[definition.cacheKey] }
                 .map { section -> section.withPosterOverlay().withReleaseFilter() }
                 .flatMap { section -> section.items }
                 .distinctBy { item -> "${item.type}:${item.id}" }
-                .shuffled(heroRandom)
-                .take(HOME_HERO_ITEM_LIMIT)
+                .let(::selectHeroItems)
         } else {
             emptyList()
         }
@@ -317,6 +324,55 @@ object HomeRepository {
             sections = sections,
             errorMessage = if (sections.isEmpty()) lastErrorMessage else null,
         )
+    }
+
+    private val heroHistory by lazy { HeroHistory(CoreKeyValueStateStore) }
+
+    /**
+     * The carousel's titles: varied (no genre or franchise fills it), ranked for the active profile from what the recommendation
+     * engine knows about it (nothing at all for a new profile, which then simply gets a varied set), titles shown on earlier days
+     * ranked lower, and the same answer all day so Home does not rearrange itself while it is open. A title with no artwork at all
+     * is never a candidate.
+     */
+    private fun selectHeroItems(candidates: List<MetaPreview>): List<MetaPreview> {
+        if (candidates.isEmpty()) return emptyList()
+        val profileId = ProfileRepository.activeProfileId
+        val day = com.nuvio.app.features.watchprogress.WatchProgressClock.nowEpochMs() / DAY_MILLIS
+        val today = runCatching { LocalDate.parse(CurrentDateProvider.todayIsoDate()) }.getOrNull()
+        // How strongly the engine matched each title to this profile (never another profile's), 0 to 1, by every name it is known by.
+        val engine = RecommendationEngine.state.value.takeIf { it.profileId == profileId && it.isPersonal }
+        val top = engine?.scores?.values?.maxOrNull()?.takeIf { it > 0.0 }
+        val relevance = HashMap<String, Double>()
+        if (engine != null && top != null) {
+            engine.items.forEach { item ->
+                val normalized = ((engine.scores[item.id] ?: 0.0) / top).coerceIn(0.0, 1.0)
+                TitleIdentity.keys(item).forEach { relevance[it] = normalized }
+            }
+        }
+        val byKey = LinkedHashMap<String, MetaPreview>()
+        val pool = candidates.map { item ->
+            val key = "${item.type}:${item.id}"
+            byKey[key] = item
+            HeroCandidate(
+                key = key,
+                genres = item.genres,
+                relevance = TitleIdentity.keys(item).firstNotNullOfOrNull { relevance[it] } ?: 0.0,
+                daysSinceRelease = today?.let { now ->
+                    item.rawReleaseDate?.take(10)?.let { d -> runCatching { LocalDate.parse(d).daysUntil(now) }.getOrNull() }
+                },
+                hasSuitableArtwork = !item.banner.isNullOrBlank() || !item.landscapePoster.isNullOrBlank() || !item.poster.isNullOrBlank(),
+            )
+        }
+        val picked = HeroSelector.select(
+            candidates = pool,
+            size = HOME_HERO_ITEM_LIMIT,
+            dayEpoch = day,
+            profileId = profileId,
+            recentlyShown = heroHistory.recentlyShown(profileId, day),
+        )
+        if (picked.isEmpty()) return candidates.take(HOME_HERO_ITEM_LIMIT)
+        heroHistory.record(profileId, day, picked.map { it.key })
+        return picked.mapNotNull { byKey[it.key] }
     }
 
     private fun isHeroResolutionPending(isLoading: Boolean): Boolean {
@@ -438,11 +494,9 @@ object HomeRepository {
                     }.getOrDefault(emptyList())
                 }
             }.awaitAll()
-            val random = Random((nextRequestKey.hashCode()).absoluteValue + 7)
             cachedCollectionHeroItems = roundRobinCollectionHeroItems(sourceResults)
                 .distinctBy { item -> item.stableKey() }
-                .shuffled(random)
-                .take(HOME_HERO_ITEM_LIMIT)
+                .let(::selectHeroItems)
             collectionHeroResolving = false
             publishCurrentState(
                 isLoading = _uiState.value.isLoading,
@@ -557,6 +611,7 @@ object HomeRepository {
 }
 
 private const val HOME_HERO_ITEM_LIMIT = 8
+private const val DAY_MILLIS = 86_400_000L
 private const val HOME_COLLECTION_HERO_SOURCE_LIMIT = 6
 private const val HOME_COLLECTION_HERO_SOURCE_ITEM_LIMIT = 8
 private const val HOME_CATALOG_MAX_CONCURRENT_FETCHES = 6

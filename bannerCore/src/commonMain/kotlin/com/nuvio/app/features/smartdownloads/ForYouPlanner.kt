@@ -70,6 +70,7 @@ object ForYouPlanner {
         val offlineTitles = deviceEntries.filter { it.profileId == profileId && it.status != OfflineStatus.FAILED }.map { it.titleKey }.toSet()
         val excluded = ArrayList<ForYouExcluded>()
         val eligible = ArrayList<ForYouCandidate>()
+        val blocked = ArrayList<BlockedItem>()
         for (c in candidates) {
             val past = history.forYou(profileId, c.titleKey)
             val reason = when {
@@ -82,7 +83,17 @@ object ForYouPlanner {
                 c.relevance < MIN_RELEVANCE -> ForYouExclusion.LOW_RELEVANCE
                 else -> null
             }
-            if (reason != null) excluded += ForYouExcluded(c.titleKey, reason) else eligible += c
+            if (reason != null) {
+                excluded += ForYouExcluded(c.titleKey, reason)
+                continue
+            }
+            // A title that keeps failing is not tried forever: it waits out the back-off, and stops at the limit of tries.
+            val attempt = SmartDownloadGates.attemptBlock(history.attempt(OfflineRef(profileId, c.titleKey, c.episode)), nowMs)
+            if (attempt != null) {
+                blocked += BlockedItem(c.titleKey, attempt)
+                continue
+            }
+            eligible += c
         }
 
         // Room is counted without what is about to be cleared having been cleared yet: it frees up for the next run.
@@ -94,7 +105,6 @@ object ForYouPlanner {
             .filter { it.profileId == profileId && it.origin.isAutomatic && it.status != OfflineStatus.FAILED }
             .sumOf { it.sizeBytes }
         val enqueue = ArrayList<PlannedDownload>()
-        val blocked = ArrayList<BlockedItem>()
         for (c in eligible.sortedWith(compareByDescending<ForYouCandidate> { it.relevance }.thenBy { it.titleKey })) {
             if (slots <= 0) break
             val reason = SmartDownloadGates.fitBlock(c.estimatedBytes, freeBytes, automaticBytes, profileBytes, settings)
@@ -109,5 +119,32 @@ object ForYouPlanner {
             slots--
         }
         return ForYouPlan(enqueue = enqueue, remove = remove, excluded = excluded, blocked = blocked)
+    }
+}
+
+/**
+ * Keeps the automatic downloads inside the room the viewer gave them. When the limit has come down (or a profile's budget is
+ * lower than what it already holds), unfinished automatic downloads are stopped, newest first, until what is left fits. Finished
+ * downloads are never removed for this: they leave by the viewer's own auto-delete choice, and a manual download or a pinned one is
+ * never touched.
+ */
+object StorageBudget {
+    fun cancelForBudget(settings: SmartDownloadSettings, entries: List<OfflineEntry>): List<OfflineRef> {
+        val cancel = ArrayList<OfflineRef>()
+        fun enforce(limit: Long?, scope: (OfflineEntry) -> Boolean) {
+            if (limit == null) return
+            val inScope = entries.filter { it.origin.isAutomatic && it.status != OfflineStatus.FAILED && scope(it) && it.ref !in cancel }
+            var total = inScope.sumOf { it.sizeBytes }
+            if (total <= limit) return
+            val unfinished = inScope.filter { !it.status.isCompleted && !it.pinned && !it.retained && !it.playingNow }.sortedByDescending { it.createdAtMs }
+            for (entry in unfinished) {
+                if (total <= limit) break
+                cancel += entry.ref
+                total -= entry.sizeBytes
+            }
+        }
+        enforce(settings.storageLimitBytes) { true }
+        entries.map { it.profileId }.distinct().forEach { profile -> enforce(settings.profileBudgetBytes) { it.profileId == profile } }
+        return cancel.distinct()
     }
 }

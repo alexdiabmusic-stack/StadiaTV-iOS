@@ -328,6 +328,8 @@ object WatchProgressRepository {
         )
         loadFromDisk(profileId)
         TrackingProviderRegistry.progressProviders().forEach(TrackingProgressProvider::onProfileChanged)
+        // Completions that waited for this profile to be the active one (its history, its downloads) go now.
+        PlaybackCompletionRuntime.retryDeliveries()
     }
 
     fun clearLocalState() {
@@ -940,7 +942,7 @@ object WatchProgressRepository {
             lastSourceUrl = cached?.lastSourceUrl,
             isCompleted = isWatchProgressComplete(position, duration, false),
             progressKey = resolvedProgressKey(),
-        )
+        ).inheritingAuthoritativeCompletion(from = cached)
 
     private fun ProgressDeltaEvent.toProgressSyncRecord(): ProgressSyncRecord =
         ProgressSyncRecord(
@@ -1332,7 +1334,8 @@ object WatchProgressRepository {
         val durationMs = snapshot.durationMs.coerceAtLeast(0L)
         // The shared completion policy decides when it is switched on (it needs real viewing coverage, so a drag to 90% does not
         // count); otherwise, and for anything that is not a title, the long-standing rule does.
-        val isCompleted = PlaybackCompletionRuntime.verdictFor(session, snapshot) ?: isWatchProgressComplete(
+        val verdict = PlaybackCompletionRuntime.verdictFor(session, snapshot)
+        val isCompleted = verdict ?: isWatchProgressComplete(
             positionMs = positionMs,
             durationMs = durationMs,
             isEnded = snapshot.isEnded,
@@ -1347,30 +1350,15 @@ object WatchProgressRepository {
             videoId = session.videoId,
         ) ?: session.parentMetaId
 
-        val candidateEntry = WatchProgressEntry(
-            contentType = session.contentType,
-            parentMetaId = effectiveParentMetaId,
-            parentMetaType = session.parentMetaType,
-            videoId = session.videoId,
-            title = session.title,
-            logo = session.logo,
-            poster = session.poster,
-            background = session.background,
-            seasonNumber = session.seasonNumber,
-            episodeNumber = session.episodeNumber,
-            episodeTitle = session.episodeTitle,
-            episodeThumbnail = session.episodeThumbnail,
-            lastPositionMs = if (isCompleted && durationMs > 0L) durationMs else positionMs,
+        val candidateEntry = buildPlaybackProgressEntry(
+            session = session,
+            effectiveParentMetaId = effectiveParentMetaId,
+            positionMs = positionMs,
             durationMs = durationMs,
-            lastUpdatedEpochMs = WatchProgressClock.nowEpochMs(),
-            providerName = session.providerName,
-            providerAddonId = session.providerAddonId,
-            lastStreamTitle = session.lastStreamTitle,
-            lastStreamSubtitle = session.lastStreamSubtitle,
-            pauseDescription = session.pauseDescription,
-            lastSourceUrl = session.lastSourceUrl,
             isCompleted = isCompleted,
-        ).normalizedCompletion()
+            verdict = verdict,
+            nowEpochMs = WatchProgressClock.nowEpochMs(),
+        )
 
         if (targetProfileId != currentProfileId || ProfileRepository.activeProfileId != targetProfileId) {
             val resolvedEntry = resolveStoredProfileProgressIdentity(
@@ -1482,7 +1470,7 @@ object WatchProgressRepository {
         val operationGeneration = profileGeneration.takeIf { profileId == currentProfileId }
         accountScopeSnapshot().launch {
             runCatching {
-                syncAdapter.push(profileId = profileId, entries = listOf(entry))
+                syncAdapter.push(profileId = profileId, entries = listOf(entry.forServerWire()))
                 recordSuccessfulPush(
                     profileId = profileId,
                     operationGeneration = operationGeneration,
@@ -1889,3 +1877,81 @@ private fun WatchProgressEntry.isLiveTvEntry(): Boolean =
         providerName?.equals("Live TV", ignoreCase = true) == true ||
         providerAddonId?.equals("live-tv", ignoreCase = true) == true
 
+/**
+ * A server row carries only numbers, so the completion decision a row was saved with is lost on the round trip. When the row
+ * that comes back is our own write (same save time, same runtime), keep what we decided, and the real position with it.
+ * Anything else, another device's write, is external progress and is inferred from its numbers as before.
+ */
+internal fun WatchProgressEntry.inheritingAuthoritativeCompletion(from: WatchProgressEntry?): WatchProgressEntry {
+    if (from == null || !from.completionBasis.isAuthoritative) return this
+    val isEcho = from.lastUpdatedEpochMs == lastUpdatedEpochMs && from.durationMs == durationMs
+    if (!isEcho) return this
+    return copy(
+        lastPositionMs = from.lastPositionMs,
+        completionBasis = from.completionBasis,
+        isCompleted = from.isEffectivelyCompleted,
+    )
+}
+
+/**
+ * The server stores position and duration, with no completion flag, and older app versions infer completion from them. A title
+ * the policy completed before 90% of its runtime (it ended where its credits begin) is therefore sent with its position at the
+ * end, so those versions agree it is finished. The local row keeps the real position.
+ */
+internal fun WatchProgressEntry.forServerWire(): WatchProgressEntry =
+    if (completionBasis == WatchProgressCompletionBasis.POLICY_COMPLETE && durationMs > 0L && lastPositionMs < durationMs) {
+        copy(lastPositionMs = durationMs)
+    } else {
+        this
+    }
+
+/**
+ * The progress row for one look at the player. [verdict] is the shared completion policy's decision (true finished, false not
+ * finished) or null when the old rule is deciding; it is stored as the row's final word, so the 90% rule can never overrule it
+ * on a later load. The old rule rewrote a finished title's position to its end; a policy-completed one keeps where the viewer
+ * really was, so a bonus scene after the credits can still be reached from it.
+ */
+internal fun buildPlaybackProgressEntry(
+    session: WatchProgressPlaybackSession,
+    effectiveParentMetaId: String,
+    positionMs: Long,
+    durationMs: Long,
+    isCompleted: Boolean,
+    verdict: Boolean?,
+    nowEpochMs: Long,
+): WatchProgressEntry {
+    val completionBasis = when (verdict) {
+        null -> WatchProgressCompletionBasis.LEGACY_INFERRED
+        true -> WatchProgressCompletionBasis.POLICY_COMPLETE
+        false -> WatchProgressCompletionBasis.POLICY_INCOMPLETE
+    }
+    return WatchProgressEntry(
+        contentType = session.contentType,
+        parentMetaId = effectiveParentMetaId,
+        parentMetaType = session.parentMetaType,
+        videoId = session.videoId,
+        title = session.title,
+        logo = session.logo,
+        poster = session.poster,
+        background = session.background,
+        seasonNumber = session.seasonNumber,
+        episodeNumber = session.episodeNumber,
+        episodeTitle = session.episodeTitle,
+        episodeThumbnail = session.episodeThumbnail,
+        lastPositionMs = if (isCompleted && durationMs > 0L && completionBasis == WatchProgressCompletionBasis.LEGACY_INFERRED) {
+            durationMs
+        } else {
+            positionMs
+        },
+        durationMs = durationMs,
+        lastUpdatedEpochMs = nowEpochMs,
+        providerName = session.providerName,
+        providerAddonId = session.providerAddonId,
+        lastStreamTitle = session.lastStreamTitle,
+        lastStreamSubtitle = session.lastStreamSubtitle,
+        pauseDescription = session.pauseDescription,
+        lastSourceUrl = session.lastSourceUrl,
+        isCompleted = isCompleted,
+        completionBasis = completionBasis,
+    ).normalizedCompletion()
+}

@@ -68,6 +68,9 @@ internal fun PlayerScreenRuntime.cancelNextEpisodeAutoPlay() {
     nextEpisodeAutoPlaySearching = false
     nextEpisodeAutoPlaySourceName = null
     nextEpisodeAutoPlayCountdown = null
+    // Whoever cancels (dismissing the card, Watch Credits, a source change) also ends the countdown the source was waiting for.
+    preparedNextEpisode = null
+    nextEpisodeReadySinceMs = null
 }
 
 internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
@@ -80,11 +83,10 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
     settings: PlayerSettingsUiState,
     currentStreamBingeGroup: String?,
     onDownloadedEpisodeSelected: (DownloadItem, MetaVideo) -> Unit,
-    onEpisodeStreamSelected: (StreamItem, MetaVideo) -> Unit,
+    onEpisodeSourceReady: (StreamItem, MetaVideo) -> Unit,
     onManualSelectionRequired: (MetaVideo) -> Unit,
     onSearchingChanged: (Boolean) -> Unit,
     onSourceNameChanged: (String?) -> Unit,
-    onCountdownChanged: (Int?) -> Unit,
     onNextEpisodeCardVisibleChanged: (Boolean) -> Unit,
 ): Job? {
     val nextVideoId = nextEpisodeInfo?.videoId ?: return null
@@ -108,7 +110,6 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
     previousJob?.cancel()
     onSearchingChanged(true)
     onSourceNameChanged(null)
-    onCountdownChanged(null)
 
     val type = contentType ?: parentMetaType
     // Mirrors StreamAutoPlayPolicy.isEffectivelyEnabled: a user whose initial-playback source
@@ -343,14 +344,9 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
         onSearchingChanged(false)
         if (selected != null) {
             onSourceNameChanged((selected.name?.takeIf { it.isNotBlank() } ?: selected.addonName).trim())
-            for (i in NEXT_EPISODE_COUNTDOWN_SECONDS downTo 1) {
-                onCountdownChanged(i)
-                delay(1000)
-            }
-            onEpisodeStreamSelected(selected, nextVideo)
-            onNextEpisodeCardVisibleChanged(false)
-            onCountdownChanged(null)
-            onSourceNameChanged(null)
+            // Finding the source is this job's work; the countdown and the start belong to the Post-Play state machine, which
+            // measures the countdown from the moment this callback records the source as ready.
+            onEpisodeSourceReady(selected, nextVideo)
         } else {
             onManualSelectionRequired(nextVideo)
             onNextEpisodeCardVisibleChanged(false)

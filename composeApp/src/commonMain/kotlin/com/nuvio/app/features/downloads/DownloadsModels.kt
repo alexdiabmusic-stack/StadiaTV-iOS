@@ -58,6 +58,8 @@ data class DownloadItem(
     val origin: String = DownloadOrigin.MANUAL.name,
     /** The viewer chose to keep this on the device; nothing automatic removes it. */
     val pinned: Boolean = false,
+    /** The profile that asked for it. Older saved items have none; they are manual, so nothing automatic touches them. */
+    val ownerProfileId: Int? = null,
 ) {
     val downloadOrigin: DownloadOrigin
         get() = DownloadOrigin.entries.firstOrNull { it.name == origin } ?: DownloadOrigin.MANUAL

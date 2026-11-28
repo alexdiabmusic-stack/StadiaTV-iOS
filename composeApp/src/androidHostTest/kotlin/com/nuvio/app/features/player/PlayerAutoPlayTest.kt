@@ -317,6 +317,89 @@ class PlayerAutoPlayTest {
     }
 
     @Test
+    fun theCountdownIsTheStateMachinesAndStandsStillWhilePaused() {
+        val runtime = startRuntime()
+        // One block, so the effects cannot tick in between: the times below are the only clock the state machine sees.
+        compose.runOnIdle {
+            val t0 = com.nuvio.app.features.watchprogress.WatchProgressClock.nowEpochMs()
+            runtime.updatePlaybackSnapshot(nearEnd.copy(isPlaying = true))
+            runtime.preparedNextEpisode = PreparedNextEpisode(video = episodes[1], stream = StreamItem(url = "https://example.com/e2.mp4", addonName = "T", addonId = "t"), preparedAtMs = t0)
+            runtime.nextEpisodeReadySinceMs = t0
+            runtime.updatePostPlay(t0 + 2_000L)
+            assertEquals(com.nuvio.app.features.playback.PostPlayState.NextEpisodeCountdown, runtime.postPlayDecision.state)
+            assertEquals(3_000L, runtime.postPlayDecision.countdownRemainingMs)
+            assertEquals(3, runtime.nextEpisodeAutoPlayCountdown)
+            assertTrue(runtime.showNextEpisodeCard)
+            // The viewer pauses for ten seconds: the countdown has not moved and nothing starts.
+            runtime.updatePlaybackSnapshot(nearEnd.copy(isPlaying = false))
+            runtime.updatePostPlay(t0 + 12_000L)
+            assertEquals(3_000L, runtime.postPlayDecision.countdownRemainingMs)
+            assertTrue(runtime.postPlayCountdownFrozen)
+            assertEquals(1, runtime.activeEpisodeNumber)
+            // Playing again: it carries on from where it was.
+            runtime.updatePlaybackSnapshot(nearEnd.copy(isPlaying = true))
+            runtime.updatePostPlay(t0 + 13_000L)
+            assertEquals(2_000L, runtime.postPlayDecision.countdownRemainingMs)
+        }
+    }
+
+    @Test
+    fun theCountdownReachingZeroStartsThePreparedEpisodeOnce() {
+        val runtime = startRuntime()
+        compose.runOnIdle {
+            val t0 = com.nuvio.app.features.watchprogress.WatchProgressClock.nowEpochMs()
+            runtime.updatePlaybackSnapshot(nearEnd.copy(isPlaying = true))
+            runtime.preparedNextEpisode = PreparedNextEpisode(video = episodes[1], stream = StreamItem(url = "https://example.com/e2.mp4", addonName = "T", addonId = "t"), preparedAtMs = t0)
+            runtime.nextEpisodeReadySinceMs = t0
+            runtime.updatePostPlay(t0 + 1_000L)
+            assertEquals(1, runtime.activeEpisodeNumber)
+            runtime.updatePostPlay(t0 + 6_000L)
+        }
+        compose.waitForIdle()
+        compose.runOnIdle {
+            assertEquals(2, runtime.activeEpisodeNumber)
+            assertEquals(null, runtime.preparedNextEpisode)
+            assertEquals(null, runtime.nextEpisodeReadySinceMs)
+        }
+    }
+
+    @Test
+    fun watchCreditsOnceChosenSurvivesTheEndOfTheFileAndStopsEverythingAutomatic() {
+        val runtime = startRuntime()
+        compose.runOnIdle {
+            runtime.watchCreditsChosen = true
+            runtime.updatePlaybackSnapshot(nearEnd.copy(isPlaying = false, isEnded = true))
+        }
+        compose.waitForIdle()
+        compose.runOnIdle {
+            assertTrue(runtime.watchCreditsChosen)
+            assertEquals(com.nuvio.app.features.playback.PostPlayState.WatchCredits, runtime.postPlayDecision.state)
+            assertEquals(null, runtime.postPlayDecision.countdownRemainingMs)
+            assertFalse(runtime.nextEpisodeAutoPlaySearching)
+            assertEquals(null, runtime.preparedNextEpisode)
+        }
+    }
+
+    @Test
+    fun aSourceThatWaitedTooLongIsFoundAgainBeforeItIsUsed() {
+        val runtime = startRuntime()
+        compose.runOnIdle {
+            runtime.updatePlaybackSnapshot(nearEnd.copy(isPlaying = true))
+            runtime.preparedNextEpisode = PreparedNextEpisode(
+                video = episodes[1], stream = StreamItem(url = "https://example.com/old.mp4", addonName = "T", addonId = "t"),
+                preparedAtMs = com.nuvio.app.features.watchprogress.WatchProgressClock.nowEpochMs() - PREPARED_NEXT_EPISODE_TTL_MS - 1_000L,
+            )
+            runtime.commitPreparedNextEpisode(automatic = false)
+        }
+        compose.runOnIdle {
+            // The expired link was not played: still on episode 1, and a fresh search for the next one has begun.
+            assertEquals(1, runtime.activeEpisodeNumber)
+            assertEquals(null, runtime.preparedNextEpisode)
+            assertTrue(runtime.nextEpisodeAutoPlaySearching)
+        }
+    }
+
+    @Test
     fun incompleteMetadataJumpsToTheNextListedEpisode() {
         val next = PlayerNextEpisodeRules.resolveNextEpisode(
             videos = listOf(episodes[0], episodes[3], episodes[4]),

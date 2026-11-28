@@ -156,6 +156,12 @@ object SearchQueryParser {
         return ParsedSearch(raw, type, genres, keywords, people, similar, yearFrom, yearTo, maxRuntime, minRuntime, minRating, excluded, watched, saved, availableNow, residual, chips)
     }
 
+    /** The TMDB genre ids of the genres a search names, for the kind of title being searched (TV uses combined genres). */
+    fun genreIdsFor(genres: List<String>, type: SearchMediaType): List<Int> {
+        val ids = if (type == SearchMediaType.SERIES) tvGenreIds else genreIds
+        return genres.mapNotNull { ids[it] }.distinct()
+    }
+
     /** TMDB Discover parameters for what is understood. Names that need an id lookup are returned for the app to resolve. */
     fun toDiscover(search: ParsedSearch, type: SearchMediaType = search.mediaType ?: SearchMediaType.MOVIE): DiscoverQuery {
         val p = LinkedHashMap<String, String>()

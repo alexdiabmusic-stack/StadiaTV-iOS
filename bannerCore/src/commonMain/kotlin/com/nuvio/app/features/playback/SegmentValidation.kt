@@ -31,8 +31,8 @@ data class SegmentAssessment(
 ) {
     val isValid: Boolean get() = issue == null
 
-    /** Fit for a Skip button the viewer chooses to press. Loose or low-confidence data is allowed here, clearly labelled. */
-    val allowsManualSkip: Boolean get() = isValid
+    /** Fit for a Skip button the viewer chooses to press. Unverified and approximate data is allowed here, clearly labelled. */
+    val allowsManualSkip: Boolean get() = isValid && reliability != SegmentReliability.INVALID
 
     /**
      * Fit for something that happens without the viewer asking: auto-skip, and a Post-Play takeover that relies on where

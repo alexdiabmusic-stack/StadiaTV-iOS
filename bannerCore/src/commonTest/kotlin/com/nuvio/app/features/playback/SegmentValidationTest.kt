@@ -85,7 +85,7 @@ class SegmentValidationTest {
     @Test fun lowConfidenceAndApproximateDataAllowManualButNotAutomaticSkips() {
         val low = PlaybackSegmentValidator.assess(listOf(seg(confidence = 0.2)), duration).single()
         assertTrue(low.allowsManualSkip); assertFalse(low.allowsAutomaticAction)
-        assertEquals(SegmentReliability.LOW_CONFIDENCE, low.reliability)
+        assertEquals(SegmentReliability.APPROXIMATE, low.reliability)
 
         val approximate = PlaybackSegmentValidator.assess(
             listOf(seg(source = SegmentSource.SKIPDB, quality = SegmentMatchQuality.DURATION_APPROXIMATE, confidence = 0.9)), duration,
@@ -101,7 +101,7 @@ class SegmentValidationTest {
     @Test fun userCorrectionsAndChaptersAreTrusted() {
         assertEquals(SegmentReliability.VERIFIED, seg(source = SegmentSource.USER_CORRECTION, confidence = 0.1).reliability())
         assertEquals(SegmentReliability.VERIFIED, seg(source = SegmentSource.CHAPTERS).reliability())
-        assertEquals(SegmentReliability.LOW_CONFIDENCE, seg(source = SegmentSource.HEURISTIC).reliability())
+        assertEquals(SegmentReliability.APPROXIMATE, seg(source = SegmentSource.HEURISTIC).reliability())
     }
 
     @Test fun lookupOutcomesStayDistinct() {

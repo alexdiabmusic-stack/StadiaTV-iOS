@@ -612,13 +612,26 @@ internal fun PlayerScreenRuntime.switchToDownloadedEpisode(downloadItem: Downloa
     )
 }
 
+/**
+ * Asks for the next episode. A manual press starts it as soon as a source is ready (at once when one was found ahead of time);
+ * the automatic path only finds the source, and the Post-Play state machine runs the countdown and starts it.
+ */
 internal fun PlayerScreenRuntime.playNextEpisode(automatic: Boolean = false) {
-    if (nextEpisodeAutoPlaySearching || nextEpisodeAutoPlayCountdown != null) return
+    if (nextEpisodeAutoPlaySearching) return
+    val nowMs = com.nuvio.app.features.watchprogress.WatchProgressClock.nowEpochMs()
+    val ready = preparedNextEpisode
+    if (ready != null && !ready.isStale(nowMs)) {
+        // Already found. A press starts it; the automatic path leaves the countdown to the state machine.
+        if (!automatic) commitPreparedNextEpisode(automatic = false)
+        return
+    }
     // Several episodes in a row on their own: ask first and do not start the next one until the viewer answers.
     if (automatic && !watchCreditsChosen && UnattendedViewing.shouldPrompt()) {
         stillWatchingPending = true
         return
     }
+    preparedNextEpisode = null
+    nextEpisodeReadySinceMs = null
     nextEpisodePreloadTriggered = false
     val playbackKey = activePlaybackKey
     val nextVideoId = nextEpisodeInfo?.takeIf { it.hasAired }?.videoId ?: return
@@ -642,14 +655,20 @@ internal fun PlayerScreenRuntime.playNextEpisode(automatic: Boolean = false) {
         currentStreamBingeGroup = currentStreamBingeGroup,
         onDownloadedEpisodeSelected = { item, episode ->
             if (isCurrentRequest()) {
-                if (automatic) UnattendedViewing.noteAutoAdvanced()
-                switchToDownloadedEpisode(item, episode)
+                val now = com.nuvio.app.features.watchprogress.WatchProgressClock.nowEpochMs()
+                preparedNextEpisode = PreparedNextEpisode(video = episode, download = item, preparedAtMs = now)
+                if (automatic) nextEpisodeReadySinceMs = now else commitPreparedNextEpisode(automatic = false)
             }
         },
-        onEpisodeStreamSelected = { stream, episode ->
+        onEpisodeSourceReady = { stream, episode ->
             if (isCurrentRequest()) {
-                if (automatic) UnattendedViewing.noteAutoAdvanced()
-                switchToEpisodeStream(stream, episode)
+                val now = com.nuvio.app.features.watchprogress.WatchProgressClock.nowEpochMs()
+                preparedNextEpisode = PreparedNextEpisode(
+                    video = episode, stream = stream, preparedAtMs = now,
+                    sourceName = (stream.name?.takeIf { it.isNotBlank() } ?: stream.addonName).trim(),
+                )
+                // Autoplay: the countdown starts now. A press: there is nothing to wait for.
+                if (automatic) nextEpisodeReadySinceMs = now else commitPreparedNextEpisode(automatic = false)
             }
         },
         onManualSelectionRequired = { nextVideo ->
@@ -667,9 +686,6 @@ internal fun PlayerScreenRuntime.playNextEpisode(automatic: Boolean = false) {
         },
         onSourceNameChanged = {
             if (playbackKey == activePlaybackKey) nextEpisodeAutoPlaySourceName = it
-        },
-        onCountdownChanged = {
-            if (playbackKey == activePlaybackKey) nextEpisodeAutoPlayCountdown = it
         },
         onNextEpisodeCardVisibleChanged = {
             if (playbackKey == activePlaybackKey) showNextEpisodeCard = it

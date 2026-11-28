@@ -408,6 +408,8 @@ private fun SerializdTrackingPreferencesSection(isTablet: Boolean) {
                 icon = Icons.Rounded.FavoriteBorder, title = "Sync favorites as likes", description = "Also like shows on Serializd when you add them to My List.",
                 checked = settings.syncFavorites, enabled = connected, isTablet = isTablet, onCheckedChange = { v -> change { it.copy(syncFavorites = v) } },
             )
+            // While the shared completion policy decides when a title is finished, a per-service percentage would do nothing, so it is not offered.
+            if (!com.nuvio.app.features.playback.PlaybackFeatureFlags.unifiedCompletion) {
             SettingsGroupDivider(isTablet = isTablet)
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = if (isTablet) 20.dp else 16.dp, vertical = if (isTablet) 16.dp else 14.dp).alpha(if (tracking) 1f else 0.5f)) {
                 Box(modifier = Modifier.size(if (isTablet) 42.dp else 36.dp), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.BarChart, contentDescription = null, tint = MaterialTheme.nuvio.colors.textPrimary, modifier = Modifier.size(24.dp)) }
@@ -423,6 +425,7 @@ private fun SerializdTrackingPreferencesSection(isTablet: Boolean) {
                         enabled = tracking, onSelect = { i -> change { it.copy(completionThreshold = listOf(0.80, 0.90, 0.95)[i]) } },
                     )
                 }
+            }
             }
         }
         val footer = if (!connected) "Connect your Serializd account to change these."

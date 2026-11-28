@@ -203,9 +203,11 @@ open class MainActivity : AppCompatActivity() {
         DownloadsLiveStatusPlatform.initialize(applicationContext)
         DownloadsSettingsStorage.initialize(applicationContext)
         DownloadNetworkGuard.initialize(applicationContext)
+        com.nuvio.app.features.downloads.DeviceCharging.initialize(applicationContext)
         AndroidAppUpdaterPlatform.initialize(applicationContext)
         PlatformLocalAccountDataCleaner.initialize(applicationContext)
         EpisodeReleaseNotificationPlatform.initialize(applicationContext)
+        com.nuvio.app.features.reminders.ReleaseReminderPlatform.initialize(applicationContext)
         EpisodeReleaseNotificationPlatform.bindActivity(this)
 
         if (StartupPreloader.isComplete) {

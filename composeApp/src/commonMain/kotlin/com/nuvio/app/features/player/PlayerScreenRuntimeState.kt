@@ -198,6 +198,8 @@ internal class PlayerScreenRuntime(
     )
     var lastProgressPersistEpochMs by mutableStateOf(0L)
     var previousIsPlaying by mutableStateOf(false)
+    /** The completion policy's session for the title playing now (see PlaybackCompletionRuntime); null when it is not a title. */
+    var completionGeneration: Long? = null
     var hasRequestedScrobbleStartForCurrentItem by mutableStateOf(false)
     var scrobbleStartRequestGeneration by mutableStateOf(0L)
     var pendingSeekScrobbleRestart by mutableStateOf(false)
@@ -231,6 +233,12 @@ internal class PlayerScreenRuntime(
             return isAnimeContent(activeVideoId, genres, country) || isAnimeContent(parentMetaId, genres, country)
         }
     var skipIntervals by mutableStateOf<List<SkipInterval>>(emptyList())
+    /** Bumped when the markers on screen stop describing what is playing (a new title, or a materially different cut). */
+    var skipEditionEpoch = 0
+    /** The stream length the markers on screen were last asked about; an answer asked with less knowledge never replaces them. */
+    var apiSkipIntervalsDurationMs = 0L
+    /** The stream length that defines the current cut; a duration that is not the same cut starts a new epoch. */
+    var skipEditionDurationMs by mutableStateOf(0L)
     var chapterSkipIntervals: List<SkipInterval> = emptyList()
     var apiSkipIntervals: List<SkipInterval> = emptyList()
     var skipDetectionChapters: List<PlayerChapter> = emptyList()
@@ -255,10 +263,25 @@ internal class PlayerScreenRuntime(
     var showMovieRecommendationCard by mutableStateOf(false)
     var movieRecommendationDismissedStage by mutableStateOf(0)
     var movieRecommendationStage by mutableStateOf(0)
+    /** The video is in its reduced window beside the Post-Play panel (decided in an effect, so the player does not recompose with every position update). */
+    var postPlayCinematicActive by mutableStateOf(false)
+    /** What the Post-Play panel offers after this film or series, ranked for this viewer. */
+    var postPlayPicks by mutableStateOf<List<com.nuvio.app.features.playback.PostPlayPick>>(emptyList())
     val isMoviePlayback: Boolean get() = parentMetaType == "movie" && !isLiveTvPlayback
     /** A TV episode with its season and episode number known: the only thing that is ever tracked on Serializd. Films go to Letterboxd, never here. */
     val isEpisodePlayback: Boolean get() =
         com.nuvio.app.features.serializd.SerializdEligibility.isEpisode(parentMetaType, activeSeasonNumber, activeEpisodeNumber, isLiveTvPlayback)
+    /** The shared Post-Play state machine's latest decision: the one source of truth for what the end-of-episode layer shows. */
+    var postPlayDecision by mutableStateOf(com.nuvio.app.features.playback.PostPlayDecision(com.nuvio.app.features.playback.PostPlayState.NormalPlayback))
+    /** The countdown is running but standing still (the viewer paused). */
+    var postPlayCountdownFrozen by mutableStateOf(false)
+    /** The next episode's source, found ahead of time. */
+    var preparedNextEpisode by mutableStateOf<PreparedNextEpisode?>(null)
+    /** When [preparedNextEpisode] became ready: the countdown is measured from here (pushed forward while paused). */
+    var nextEpisodeReadySinceMs by mutableStateOf<Long?>(null)
+    var postPlayLastTickMs = 0L
+    /** Set while the next episode is being switched to, until the player reports the new playback. */
+    var postPlayTransitionFromKey: PlaybackKey? = null
     var nextEpisodeAutoPlaySearching by mutableStateOf(false)
     var nextEpisodeAutoPlaySourceName by mutableStateOf<String?>(null)
     var nextEpisodeAutoPlayCountdown by mutableStateOf<Int?>(null)

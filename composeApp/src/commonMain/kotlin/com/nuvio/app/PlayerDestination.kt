@@ -29,6 +29,7 @@ internal fun PlayerDestination(
     launchExternalPlayer: (ExternalPlayerIntentResult.Success) -> Boolean,
     openExternalStreamUrl: (String) -> Boolean,
     onOpenPartyMedia: (PartyMedia) -> Unit,
+    onPlayMeta: ((com.nuvio.app.features.home.MetaPreview) -> Unit)? = null,
     onBackOverride: (() -> Unit)? = null,
 ) {
     val guardedOnBack = rememberGuardedPopBackStack(navController, route)
@@ -142,6 +143,12 @@ internal fun PlayerDestination(
                     title = preview.name,
                 ),
             )
+        },
+        onPlayMeta = onPlayMeta?.let { play ->
+            { preview ->
+                onBack()
+                play(preview)
+            }
         },
         onOpenPartyMedia = onOpenPartyMedia,
         modifier = Modifier.fillMaxSize(),

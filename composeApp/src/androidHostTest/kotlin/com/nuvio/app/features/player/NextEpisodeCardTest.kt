@@ -159,6 +159,8 @@ class NextEpisodeCardTest {
                 Box(
                     modifier = Modifier.size(640.dp, 360.dp).playerSurfaceDragGestures(
                         gestureController = null,
+                        playerController = null,
+                        swipeToSeekEnabledState = rememberUpdatedState(true),
                         layoutSize = IntSize(640, 360),
                         playbackGesturesEnabled = true,
                         sideGestureSystemEdgeExclusionPx = 0f,

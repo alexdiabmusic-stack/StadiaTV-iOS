@@ -190,16 +190,63 @@ sealed interface SegmentLookupOutcome {
     data class Invalid(val reason: String) : SegmentLookupOutcome
 }
 
-enum class SegmentReliability { VERIFIED, LOW_CONFIDENCE }
+/**
+ * How far a marker's own data can be trusted, before it is checked against the video that is playing.
+ *
+ *  - [VERIFIED]: positive evidence: the viewer's own correction, the file's chapters, a provider's confidence at or above the
+ *    floor, at least one confirming submission, or a provider that matched this exact edition or duration.
+ *  - [UNVERIFIED]: valid, but the provider gave no evidence either way (no confidence, no submissions, no edition match). Good
+ *    enough for a Skip button the viewer chooses to press; not for anything that happens without them.
+ *  - [APPROXIMATE]: the provider itself says it is a loose or low-confidence match (a heuristic, an estimated duration, a
+ *    confidence below the floor, zero submissions). Manual use only, clearly a guess.
+ *  - [INVALID]: the data cannot be right (confidence outside 0..1, a negative count, a segment that ends before it starts). Never used.
+ */
+enum class SegmentReliability { VERIFIED, UNVERIFIED, APPROXIMATE, INVALID }
+
+/** What a marker is about to be used for. Each use needs a different level of trust. */
+enum class SegmentUse {
+    /** Skipping, or taking over the screen, without the viewer asking. Needs positive evidence. */
+    AUTOMATIC_ACTION,
+
+    /** A button the viewer presses. Unverified and approximate markers are allowed, labelled as what they are. */
+    MANUAL_SKIP,
+
+    /** Deciding that a title is finished: where the narrative ends, what counts as skipped. Needs positive evidence. */
+    COMPLETION,
+
+    /** Holding back an automatic action because something worth watching may be ahead. Errs on the side of caution. */
+    PROTECTION,
+}
+
+/** Sources that are moderated, community-curated databases for one kind of title; their timestamps are trusted without a score. */
+private val CURATED_SOURCES = setOf(SegmentSource.ANISKIP, SegmentSource.ANIME_SKIP)
 
 /** Trust in a segment's data itself, before checking it against the video that is playing. */
-fun PlaybackSegment.reliability(): SegmentReliability = when {
-    source == SegmentSource.USER_CORRECTION || source == SegmentSource.CHAPTERS -> SegmentReliability.VERIFIED
-    source == SegmentSource.HEURISTIC -> SegmentReliability.LOW_CONFIDENCE
-    matchQuality == SegmentMatchQuality.DURATION_APPROXIMATE -> SegmentReliability.LOW_CONFIDENCE
-    confidence != null && confidence < LOW_CONFIDENCE_BELOW -> SegmentReliability.LOW_CONFIDENCE
-    submissionCount != null && submissionCount < 1 -> SegmentReliability.LOW_CONFIDENCE
-    else -> SegmentReliability.VERIFIED
+fun PlaybackSegment.reliability(): SegmentReliability {
+    val c = confidence
+    val n = submissionCount
+    if (startMs < 0L || (endMs != null && endMs <= startMs)) return SegmentReliability.INVALID
+    if (c != null && (!c.isFinite() || c < 0.0 || c > 1.0)) return SegmentReliability.INVALID
+    if (n != null && n < 0) return SegmentReliability.INVALID
+    return when {
+        source == SegmentSource.USER_CORRECTION || source == SegmentSource.CHAPTERS -> SegmentReliability.VERIFIED
+        source == SegmentSource.HEURISTIC -> SegmentReliability.APPROXIMATE
+        matchQuality == SegmentMatchQuality.DURATION_APPROXIMATE -> SegmentReliability.APPROXIMATE
+        c != null && c < LOW_CONFIDENCE_BELOW -> SegmentReliability.APPROXIMATE
+        n != null && n < 1 -> SegmentReliability.APPROXIMATE
+        c != null && c >= LOW_CONFIDENCE_BELOW -> SegmentReliability.VERIFIED
+        n != null && n >= 1 -> SegmentReliability.VERIFIED
+        matchQuality == SegmentMatchQuality.EXACT_EDITION || matchQuality == SegmentMatchQuality.DURATION_MATCHED -> SegmentReliability.VERIFIED
+        source in CURATED_SOURCES -> SegmentReliability.VERIFIED
+        else -> SegmentReliability.UNVERIFIED
+    }
+}
+
+/** Whether this marker may be used for [use]. The one place that decides it, so no consumer keeps a rule of its own. */
+fun PlaybackSegment.isUsableFor(use: SegmentUse): Boolean = when (reliability()) {
+    SegmentReliability.INVALID -> false
+    SegmentReliability.VERIFIED -> true
+    SegmentReliability.UNVERIFIED, SegmentReliability.APPROXIMATE -> use == SegmentUse.MANUAL_SKIP || use == SegmentUse.PROTECTION
 }
 
 private const val LOW_CONFIDENCE_BELOW = 0.5

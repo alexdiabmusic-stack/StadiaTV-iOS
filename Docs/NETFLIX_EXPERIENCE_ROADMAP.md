@@ -380,6 +380,39 @@ the series-finale card, a film with a post-credits scene, Skip to Bonus Scene, r
 notification permission state was not observed either), a "now available" check, Downloads for You finishing a transfer or surviving an app kill, launch-time reconciliation of a real interrupted transfer,
 any tracking service. Those are covered only by the tests listed above.
 
+## Fire TV evidence (Fire TV Stick `AFTKRT`, Android 11 / API 30, 32-bit ARM, about 1.6 GB RAM, the user's own profile and add-ons)
+
+The Fire TV app (`bannertv-tv`) reuses the shared core by copying the files at build time (Gradle `syncSerializdShared`): `PostPlayRanker`, `RecommendationEngine` / `RecommendationCoordinator`, `PreferenceFeedbackStore`,
+`SmartSearch` / `SearchQueryParser`, `MicrogenreCatalog`, `PlaybackCoverageAccumulator` / `PlaybackCompletionPolicy` and `SkipDbProvider`, with the TV supplying only the host seams (TMDB key, clock, key-value store,
+OkHttp, `SharedPreferences`, active profile). A release APK (build 4) was installed on the stick and driven with `adb` key events; screenshots are in `Docs/screenshots/firetv/`. The adapters are covered by
+`TvSharedCoreAdaptersTest` and `TvCompletionTest` (16 tests, green).
+
+| What was done | What was observed | Evidence |
+|---|---|---|
+| Opened Home, long-pressed a poster, used Search, Settings → reset | Shared recommendations ("Recommended for you"), a taste-led microgenre row, long-press **Not interested** / reactions (the title leaves the row), described search with removable chips, and a reset in Settings | `home-recommended-for-you.png`, `home-microgenre-row.png`, `home-long-press-feedback.png`, `home-not-interested-applied.png`, `search-described-chips.png`, `settings-reset-feedback.png` |
+| Finished films and episodes into the Post-Play layer | Sequel / collection / similar picks with their reason line and the feedback menu | `post-play-sequel.png`, `post-play-collection.png`, `post-play-similar.png`, `post-play-feedback-menu.png` |
+| Played Game of Thrones S1E3, S1E4 and S1E5 from the start | **Skip Intro** appears bottom-left at the start of all three (SkipDB: 0 to 110.2 s on E3, 0 to 31.8 s on E4, 0 to 115.7 s on E5). Pressing OK on it (plain `DPAD_CENTER`, `ENTER` and a long press all tried) jumped to the end of the intro (`SEEK_SOURCE toMs=110200` in the player log). The button hides itself after 10 s by design, so it has to be pressed inside that window | `skip-intro-got-s1e3.png`, `skip-intro-got-s1e4.png`, `skip-intro-got-s1e5.png` |
+| Resumed S1E5 about a minute before its credits (SkipDB outro starts at 53:11) and let it play | The credits rolled with **Skip Ending** bottom-left and the **Next Episode** card bottom-right ("S1 E6 · A Golden Crown", "Playing via ...", a Play button) on screen while the names were still scrolling; then "Preparing stream...", and S1E6 started by itself with its opening | `credits-next-episode-card.png`, `next-episode-preparing-stream.png` |
+| Same viewing, then left the new episode | Continue Watching shows **S1 E6, 51m left**; S1E5 is no longer there (it counted as watched because it was really played through to the credits) | observed |
+| Dragged S1E4 to about 95% and left | Continue Watching shows **S1 E4, 2m left**, not Next Up, and it stayed that way after force-stopping the app and again hours later after a full restart (the saved "not finished" mark survives the server echo) | observed |
+| Dragged S1E5 to about 96% and left | **S1 E5, 1m left** (also not watched) | observed |
+
+Found and fixed on the stick: the server keeps only a position and a length, so the echo of a dragged-to-the-end row read as watched. The unfinished mark now survives the echo of the same viewing
+(`WatchProgressPreferences.mergeDisplayMetadata` / `sameViewing`), and a custom JSON reader keeps it across restarts.
+
+Found and not explained: one drag of S1E3 to 97.2% followed by leaving made it watched (the card showed a check and Continue Watching offered S1E4). It happened with build 4 before the audio problem below was cleared; drags to about 95-96% on S1E4 and S1E5 did not do it
+(those stopped short of 97%, so the exact 97% case was not repeated), and the code paths that can mark a title watched were read without finding the cause. Watch for it.
+
+Known limits of the rule, seen during these runs: the earlier part of a half-watched title is credited as watched when it is resumed (`seedResume`), because only a position is saved, not the coverage. A viewer who drags to
+97%, leaves, comes back and then jumps over the credits (or lets the next episode start) therefore completes it; a drag alone, or a drag then leaving, does not.
+
+Stick behaviour to know when testing: after hours of uptime and a few hundred rapid seeks the stick's audio output stopped consuming frames (AudioFlinger "Frames written" frozen, the app's track idle). The player then reports
+"playing" with a frozen picture and a fixed position until the stick is rebooted; the app is not the cause. Rapid `adb` key presses are also throttled, so scrub with `input keyevent 22 22 22 ...` in one call (about 10 s per press).
+
+Not on the Fire TV, so not equal to the iOS app: (**Letterboxd** has since been added: it signs in with a pasted sign-in code, see the last section of this file), the **AniList**, **WeTrakr** and **PublicMetaDB** tracking / ratings providers,
+and the OMDb episode-ratings service. IntroDB has no base URL configured on either platform (`INTRODB_API_URL` is empty in both builds), so SkipDB, AniSkip and Anime-Skip are the working skip sources everywhere. Serializd is on the TV (its own port of the shared engine) but never
+run with a real account there. Downloads do not apply to the TV.
+
 ## Known limitations
 
 * **Nothing in this document has run on a device.** The completion policy is on by default but has only been replayed in tests; watch for wrong "watched" results
@@ -435,6 +468,14 @@ any tracking service. Those are covered only by the tests listed above.
    Downloads for You finishing a transfer or surviving an app kill; launch-time reconciliation of a genuinely interrupted transfer; storage-budget enforcement; a film's credits with real IntroDB data; and every
    tracking service (Trakt, SIMKL, Letterboxd, Serializd) with a real account.
 2. Step 9 leftovers: app-level tests for the seven delivery adapters in `CompletionDelivery.kt` (they need a seam in front of the singleton repositories they call); the 30 app tests in untouched areas that fail;
-   a Release archive that contains Steps 5–8 (archive 324 predates them) and has to be uploaded by the owner through Organizer; Android and Mac were built but never launched, Fire TV was only compiled.
+   a Release archive that contains Steps 5–8 (archive 324 predates them) and has to be uploaded by the owner through Organizer; Android and Mac were built but never launched; Fire TV was installed on a Fire TV Stick and exercised (see Fire TV evidence), but only with Game of Thrones, a few films and the user's own add-ons.
 3. TheIntroDB once its contract is verified.
 4. Phases 6 and 7 (by instruction, not started).
+
+## Letterboxd on the Fire TV and the Mac desktop app (2026-11-29)
+
+Letterboxd now runs on the Fire TV through the shared manager. A TV cannot show Letterboxd's sign-in page, so the sign-in is handed over as a
+"sign-in code" (see `SIGN_IN_CODE.md`). Verified on the Stick: the Letterboxd page, the QR page the TV serves on the home network, a pasted
+code reaching the TV (a deliberately damaged code and a well-formed but fake one were both refused with the right message), and the server
+stopping when the dialog closes. Not verified: a real Letterboxd account (credentials are never typed by the assistant).
+Screenshots: `screenshots/firetv/letterboxd-*.png`.

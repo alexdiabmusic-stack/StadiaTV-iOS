@@ -68,7 +68,7 @@ class SerializdManager(
     /** Where the watchlist goes in the app (BannerTV's My List). Called only with a complete read. */
     private val watchlistSink: WatchlistSink = WatchlistSink { _, _, _ -> WatchlistApplyResult.NONE },
     private val pause: suspend (Long) -> Unit = { delay(it) },
-) : SerializdEngineHost {
+) : SerializdEngineHost, com.nuvio.app.features.integrations.LinkableIntegration {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val sessions = HashMap<Int, SerializdSession>()
     private val services = HashMap<Int, SerializdService>()
@@ -121,6 +121,23 @@ class SerializdManager(
     // ------------------------------------------------------------------ host for the engine
 
     override fun accountOf(profileId: Int): String? = accounts.value[profileId]?.username
+
+    // ------------------------------------------------------------------ signing in on the member's other devices (see IntegrationLinks)
+
+    override val linkId: String get() = "serializd"
+
+    override fun exportLink(profileId: Int): String? = if (accountOf(profileId) == null) null else secrets.read(profileId)
+
+    override suspend fun importLink(profileId: Int, payload: String?): Boolean {
+        if (payload == null) {
+            if (accountOf(profileId) != null) disconnect(profileId, deleteLocalHistory = false)
+            return false
+        }
+        val secret = runCatching { json.decodeFromString<StoredSecret>(payload) }.getOrNull() ?: return false
+        if (secret.email.isBlank() || secret.password.isBlank()) return false
+        if (accountOf(profileId) != null) return accountOf(profileId)?.equals(secret.username, ignoreCase = true) == true
+        return connect(profileId, secret.email, secret.password) is SerializdConnectResult.Connected
+    }
     override fun settingsOf(profileId: Int): SerializdSettings = settings.value[profileId] ?: SerializdSettings()
     override fun serviceOf(profileId: Int): SerializdService? = serviceFor(profileId)
     override suspend fun seasonLengths(showTmdbId: Int): Map<Int, Int> = seasonLengthsOf(showTmdbId)

@@ -83,7 +83,7 @@ class LetterboxdManager(
     private val pageSpacingMs: Long = 1_200L,
     /** Where the watchlist goes in the app (BannerTV's My List). Called only with a complete read. */
     private val watchlistSink: WatchlistSink = WatchlistSink { _, _, _ -> WatchlistApplyResult.NONE },
-) : LetterboxdEngineHost {
+) : LetterboxdEngineHost, com.nuvio.app.features.integrations.LinkableIntegration {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val filmCache = LetterboxdFilmCache(kv, now)
     private val sessions = HashMap<Int, LetterboxdSession>()
@@ -129,6 +129,24 @@ class LetterboxdManager(
     // ------------------------------------------------------------------ host for the engine
 
     override fun accountOf(profileId: Int): String? = accounts.value[profileId]?.username
+
+    // ------------------------------------------------------------------ signing in on the member's other devices (see IntegrationLinks)
+
+    override val linkId: String get() = "letterboxd"
+
+    override fun exportLink(profileId: Int): String? = if (accountOf(profileId) == null) null else secrets.read(profileId)
+
+    override suspend fun importLink(profileId: Int, payload: String?): Boolean {
+        if (payload == null) {
+            if (accountOf(profileId) != null) disconnect(profileId, deleteLocalHistory = false)
+            return false
+        }
+        val secret = runCatching { json.decodeFromString<StoredSecret>(payload) }.getOrNull() ?: return false
+        if (accountOf(profileId)?.equals(secret.username, ignoreCase = true) == true) return true
+        // A different account is already connected here: the member decides, nothing is replaced silently.
+        if (accountOf(profileId) != null) return false
+        return connect(profileId, secret.cookies, secret.userAgent, secret.username) is LetterboxdConnectResult.Connected
+    }
     override fun settingsOf(profileId: Int): LetterboxdSettings = settings.value[profileId] ?: LetterboxdSettings()
     override fun serviceOf(profileId: Int): LetterboxdWebService? = serviceFor(profileId)
 

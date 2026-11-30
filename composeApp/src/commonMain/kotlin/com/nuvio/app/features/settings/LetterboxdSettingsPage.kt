@@ -144,6 +144,7 @@ private fun LetterboxdAccountSection(isTablet: Boolean, onAdvancedClick: () -> U
     var working by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var needsUsername by remember { mutableStateOf<PendingSignIn?>(null) }
+    var showPaste by remember { mutableStateOf(false) }
 
     fun finishSignIn(pending: PendingSignIn, username: String?) {
         working = true; error = null
@@ -181,6 +182,8 @@ private fun LetterboxdAccountSection(isTablet: Boolean, onAdvancedClick: () -> U
                         if (working) { CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = tokens.colors.onAccent); Spacer(Modifier.width(8.dp)) }
                         Text(if (working) "Connecting…" else "Connect Letterboxd", fontWeight = FontWeight.SemiBold)
                     }
+                    // BannerTV: a sign-in made on another device (the Mac and the Fire TV cannot show Letterboxd's own page).
+                    TextButton(onClick = { showPaste = true }, enabled = !working, modifier = Modifier.fillMaxWidth()) { Text("Have a sign-in code from another device?") }
                 }
             } else {
                 Row(
@@ -254,6 +257,8 @@ private fun LetterboxdAccountSection(isTablet: Boolean, onAdvancedClick: () -> U
             }
         }
     }
+
+    if (showPaste) SignInCodePasteDialog(integration = manager, profileId = profileId, displayName = "Letterboxd", onDismiss = { showPaste = false })
 
     needsUsername?.let { pending ->
         var typed by remember { mutableStateOf("") }
@@ -515,6 +520,11 @@ private fun LetterboxdConnectionSection(isTablet: Boolean) {
                         verifying = false
                     }
                 },
+            )
+            SettingsGroupDivider(isTablet = isTablet)
+            SignInCodeCopyRow(
+                isTablet = isTablet, integration = manager, profileId = profileId, displayName = "Letterboxd", enabled = connected,
+                secretNote = "It holds your signed-in Letterboxd session (not your password), which anyone with the code could use until you disconnect.",
             )
             SettingsGroupDivider(isTablet = isTablet)
             SettingsNavigationRow(

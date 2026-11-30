@@ -580,6 +580,11 @@ private fun SerializdConnectionSection(isTablet: Boolean) {
                 icon = Icons.Rounded.MonitorHeart, enabled = connected, isTablet = isTablet, trailingContent = chevron, onClick = { showHistory = true },
             )
             SettingsGroupDivider(isTablet = isTablet)
+            SignInCodeCopyRow(
+                isTablet = isTablet, integration = manager, profileId = profileId, displayName = "Serializd", enabled = connected,
+                secretNote = "It includes your Serializd email and password, so treat it like a password.",
+            )
+            SettingsGroupDivider(isTablet = isTablet)
             SettingsNavigationRow(
                 title = "Retry failed items",
                 description = if (state.failedCount > 0) "${state.failedCount} ${if (state.failedCount == 1) "item" else "items"} didn't sync. Try sending them again." else "Nothing needs a retry.",

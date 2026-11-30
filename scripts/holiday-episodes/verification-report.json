@@ -354,6 +354,17 @@
   },
   {
    "series": "Community",
+   "season": 4,
+   "episode": 10,
+   "title": "Intro to Knots",
+   "tmdb_series_id": 18347,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Intro to Knots",
+   "resolved_as": "S04E10"
+  },
+  {
+   "series": "Community",
    "series_resolution": true,
    "tmdb_series_id": 18347,
    "tmdb_name": "Community",
@@ -1396,6 +1407,1273 @@
     "US"
    ],
    "imdb_id": "tt0121955"
+  },
+  {
+   "series": "Supernatural",
+   "season": 3,
+   "episode": 8,
+   "title": "A Very Supernatural Christmas",
+   "tmdb_series_id": 1622,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "A Very Supernatural Christmas",
+   "resolved_as": "S03E08"
+  },
+  {
+   "series": "Supernatural",
+   "series_resolution": true,
+   "tmdb_series_id": 1622,
+   "tmdb_name": "Supernatural",
+   "first_air_date": "2005-09-13",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt0460681"
+  },
+  {
+   "series": "Sherlock (2010)",
+   "season": 2,
+   "episode": 1,
+   "title": "A Scandal in Belgravia",
+   "tmdb_series_id": 19885,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "A Scandal in Belgravia",
+   "resolved_as": "S02E01"
+  },
+  {
+   "series": "Sherlock (2010)",
+   "season": 3,
+   "episode": 3,
+   "title": "His Last Vow",
+   "tmdb_series_id": 19885,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "His Last Vow",
+   "resolved_as": "S03E03"
+  },
+  {
+   "series": "Sherlock (2010)",
+   "series_resolution": true,
+   "tmdb_series_id": 19885,
+   "tmdb_name": "Sherlock",
+   "first_air_date": "2010-07-25",
+   "origin_country": [
+    "GB"
+   ],
+   "imdb_id": "tt1475582"
+  },
+  {
+   "series": "Buffy the Vampire Slayer",
+   "season": 3,
+   "episode": 10,
+   "title": "Amends",
+   "tmdb_series_id": 95,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Amends",
+   "resolved_as": "S03E10"
+  },
+  {
+   "series": "Buffy the Vampire Slayer",
+   "series_resolution": true,
+   "tmdb_series_id": 95,
+   "tmdb_name": "Buffy the Vampire Slayer",
+   "first_air_date": "1997-03-10",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt0118276"
+  },
+  {
+   "series": "The X-Files",
+   "season": 5,
+   "episode": 6,
+   "title": "Christmas Carol",
+   "tmdb_series_id": 4087,
+   "status": "variant",
+   "note": "TMDB title \"Christmas Carol (1)\"",
+   "tmdb_title": "Christmas Carol (1)",
+   "resolved_as": "S05E06"
+  },
+  {
+   "series": "The X-Files",
+   "season": 6,
+   "episode": 6,
+   "title": "How the Ghosts Stole Christmas",
+   "tmdb_series_id": 4087,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "How the Ghosts Stole Christmas",
+   "resolved_as": "S06E06"
+  },
+  {
+   "series": "The X-Files",
+   "series_resolution": true,
+   "tmdb_series_id": 4087,
+   "tmdb_name": "The X-Files",
+   "first_air_date": "1993-09-10",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt0106179"
+  },
+  {
+   "series": "Smallville",
+   "season": 5,
+   "episode": 9,
+   "title": "Lexmas",
+   "tmdb_series_id": 4604,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Lexmas",
+   "resolved_as": "S05E09"
+  },
+  {
+   "series": "Smallville",
+   "series_resolution": true,
+   "tmdb_series_id": 4604,
+   "tmdb_name": "Smallville",
+   "first_air_date": "2001-10-16",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt0279600"
+  },
+  {
+   "series": "Grimm",
+   "season": 3,
+   "episode": 8,
+   "title": "Twelve Days of Krampus",
+   "tmdb_series_id": 39351,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Twelve Days of Krampus",
+   "resolved_as": "S03E08"
+  },
+  {
+   "series": "Grimm",
+   "season": 4,
+   "episode": 7,
+   "title": "The Grimm Who Stole Christmas",
+   "tmdb_series_id": 39351,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "The Grimm Who Stole Christmas",
+   "resolved_as": "S04E07"
+  },
+  {
+   "series": "Grimm",
+   "series_resolution": true,
+   "tmdb_series_id": 39351,
+   "tmdb_name": "Grimm",
+   "first_air_date": "2011-10-28",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt1830617"
+  },
+  {
+   "series": "Ghost Whisperer",
+   "season": 3,
+   "episode": 10,
+   "title": "Holiday Spirit",
+   "tmdb_series_id": 1606,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Holiday Spirit",
+   "resolved_as": "S03E10"
+  },
+  {
+   "series": "Ghost Whisperer",
+   "series_resolution": true,
+   "tmdb_series_id": 1606,
+   "tmdb_name": "Ghost Whisperer",
+   "first_air_date": "2005-09-23",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt0460644"
+  },
+  {
+   "series": "Roswell (1999)",
+   "season": 2,
+   "episode": 10,
+   "title": "A Roswell Christmas Carol",
+   "tmdb_series_id": 4624,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "A Roswell Christmas Carol",
+   "resolved_as": "S02E10"
+  },
+  {
+   "series": "Roswell (1999)",
+   "series_resolution": true,
+   "tmdb_series_id": 4624,
+   "tmdb_name": "Roswell",
+   "first_air_date": "1999-10-06",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt0201391"
+  },
+  {
+   "series": "Warehouse 13",
+   "season": 2,
+   "episode": 13,
+   "title": "Secret Santa",
+   "tmdb_series_id": 15819,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Secret Santa",
+   "resolved_as": "S02E13"
+  },
+  {
+   "series": "Warehouse 13",
+   "season": 3,
+   "episode": 13,
+   "title": "The Greatest Gift",
+   "tmdb_series_id": 15819,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "The Greatest Gift",
+   "resolved_as": "S03E13"
+  },
+  {
+   "series": "Warehouse 13",
+   "series_resolution": true,
+   "tmdb_series_id": 15819,
+   "tmdb_name": "Warehouse 13",
+   "first_air_date": "2009-07-07",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt1132290"
+  },
+  {
+   "series": "Chuck",
+   "season": 2,
+   "episode": 11,
+   "title": "Chuck Versus Santa Claus",
+   "tmdb_series_id": 1404,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Chuck Versus Santa Claus",
+   "resolved_as": "S02E11"
+  },
+  {
+   "series": "Chuck",
+   "season": 5,
+   "episode": 7,
+   "title": "Chuck Versus the Santa Suit",
+   "tmdb_series_id": 1404,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Chuck Versus the Santa Suit",
+   "resolved_as": "S05E07"
+  },
+  {
+   "series": "Chuck",
+   "series_resolution": true,
+   "tmdb_series_id": 1404,
+   "tmdb_name": "Chuck",
+   "first_air_date": "2007-09-24",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt0934814"
+  },
+  {
+   "series": "The Dead Zone",
+   "season": 4,
+   "episode": 12,
+   "title": "A Very Dead Zone Christmas",
+   "tmdb_series_id": 1475,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "A Very Dead Zone Christmas",
+   "resolved_as": "S04E12"
+  },
+  {
+   "series": "The Dead Zone",
+   "series_resolution": true,
+   "tmdb_series_id": 1475,
+   "tmdb_name": "The Dead Zone",
+   "first_air_date": "2002-06-16",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt0281432"
+  },
+  {
+   "series": "Xena: Warrior Princess",
+   "season": 2,
+   "episode": 9,
+   "title": "A Solstice Carol",
+   "tmdb_series_id": 4616,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "A Solstice Carol",
+   "resolved_as": "S02E09"
+  },
+  {
+   "series": "Xena: Warrior Princess",
+   "series_resolution": true,
+   "tmdb_series_id": 4616,
+   "tmdb_name": "Xena: Warrior Princess",
+   "first_air_date": "1995-09-04",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt0112230"
+  },
+  {
+   "series": "Sliders",
+   "season": 3,
+   "episode": 12,
+   "title": "Season's Greedings",
+   "tmdb_series_id": 1649,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Season's Greedings",
+   "resolved_as": "S03E12"
+  },
+  {
+   "series": "Sliders",
+   "series_resolution": true,
+   "tmdb_series_id": 1649,
+   "tmdb_name": "Sliders",
+   "first_air_date": "1995-03-22",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt0112167"
+  },
+  {
+   "series": "Tales from the Crypt",
+   "season": 1,
+   "episode": 2,
+   "title": "And All Through the House",
+   "tmdb_series_id": 2391,
+   "status": "mismatched",
+   "note": "TMDB S01E02 is \"Only Sin Deep\"",
+   "tmdb_title": "Only Sin Deep",
+   "resolved_as": null
+  },
+  {
+   "series": "Tales from the Crypt",
+   "series_resolution": true,
+   "tmdb_series_id": 2391,
+   "tmdb_name": "Tales from the Crypt",
+   "first_air_date": "1989-06-10",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt0096708"
+  },
+  {
+   "series": "Batman: The Animated Series",
+   "season": 1,
+   "episode": 2,
+   "title": "Christmas with the Joker",
+   "tmdb_series_id": 2098,
+   "status": "remapped",
+   "note": "title found at S01E38 on TMDB",
+   "tmdb_title": "Christmas with the Joker",
+   "resolved_as": "S01E38"
+  },
+  {
+   "series": "Batman: The Animated Series",
+   "series_resolution": true,
+   "tmdb_series_id": 2098,
+   "tmdb_name": "Batman: The Animated Series",
+   "first_air_date": "1992-09-05",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt0103359"
+  },
+  {
+   "series": "Castle",
+   "season": 5,
+   "episode": 9,
+   "title": "Secret Santa",
+   "tmdb_series_id": 1419,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Secret Santa",
+   "resolved_as": "S05E09"
+  },
+  {
+   "series": "Castle",
+   "season": 7,
+   "episode": 10,
+   "title": "Bad Santa",
+   "tmdb_series_id": 1419,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Bad Santa",
+   "resolved_as": "S07E10"
+  },
+  {
+   "series": "Castle",
+   "series_resolution": true,
+   "tmdb_series_id": 1419,
+   "tmdb_name": "Castle",
+   "first_air_date": "2009-03-09",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt1219024"
+  },
+  {
+   "series": "Psych",
+   "season": 2,
+   "episode": 10,
+   "title": "Gus's Dad May Have Killed an Old Guy",
+   "tmdb_series_id": 1447,
+   "status": "variant",
+   "note": "TMDB title \"Gus' Dad May Have Killed an Old Guy\"",
+   "tmdb_title": "Gus' Dad May Have Killed an Old Guy",
+   "resolved_as": "S02E10"
+  },
+  {
+   "series": "Psych",
+   "season": 3,
+   "episode": 9,
+   "title": "Christmas Joy",
+   "tmdb_series_id": 1447,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Christmas Joy",
+   "resolved_as": "S03E09"
+  },
+  {
+   "series": "Psych",
+   "season": 5,
+   "episode": 15,
+   "title": "The Polarizing Express",
+   "tmdb_series_id": 1447,
+   "status": "remapped",
+   "note": "title found at S05E14 on TMDB",
+   "tmdb_title": "The Polarizing Express",
+   "resolved_as": "S05E14"
+  },
+  {
+   "series": "Psych",
+   "series_resolution": true,
+   "tmdb_series_id": 1447,
+   "tmdb_name": "Psych",
+   "first_air_date": "2006-07-07",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt0491738"
+  },
+  {
+   "series": "House",
+   "season": 1,
+   "episode": 5,
+   "title": "Damned If You Do",
+   "tmdb_series_id": 1408,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Damned If You Do",
+   "resolved_as": "S01E05"
+  },
+  {
+   "series": "House",
+   "season": 3,
+   "episode": 10,
+   "title": "Merry Little Christmas",
+   "tmdb_series_id": 1408,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Merry Little Christmas",
+   "resolved_as": "S03E10"
+  },
+  {
+   "series": "House",
+   "season": 4,
+   "episode": 10,
+   "title": "It's a Wonderful Lie",
+   "tmdb_series_id": 1408,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "It's a Wonderful Lie",
+   "resolved_as": "S04E10"
+  },
+  {
+   "series": "House",
+   "season": 5,
+   "episode": 11,
+   "title": "Joy to the World",
+   "tmdb_series_id": 1408,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Joy to the World",
+   "resolved_as": "S05E11"
+  },
+  {
+   "series": "House",
+   "series_resolution": true,
+   "tmdb_series_id": 1408,
+   "tmdb_name": "House",
+   "first_air_date": "2004-11-16",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt0412142"
+  },
+  {
+   "series": "Gilmore Girls",
+   "season": 1,
+   "episode": 10,
+   "title": "Forgiveness and Stuff",
+   "tmdb_series_id": 4586,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Forgiveness and Stuff",
+   "resolved_as": "S01E10"
+  },
+  {
+   "series": "Gilmore Girls",
+   "season": 2,
+   "episode": 10,
+   "title": "The Bracebridge Dinner",
+   "tmdb_series_id": 4586,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "The Bracebridge Dinner",
+   "resolved_as": "S02E10"
+  },
+  {
+   "series": "Gilmore Girls",
+   "season": 7,
+   "episode": 11,
+   "title": "Santa's Secret Stuff",
+   "tmdb_series_id": 4586,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Santa's Secret Stuff",
+   "resolved_as": "S07E11"
+  },
+  {
+   "series": "Gilmore Girls",
+   "series_resolution": true,
+   "tmdb_series_id": 4586,
+   "tmdb_name": "Gilmore Girls",
+   "first_air_date": "2000-10-05",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt0238784"
+  },
+  {
+   "series": "The O.C.",
+   "season": 1,
+   "episode": 13,
+   "title": "The Best Chrismukkah Ever",
+   "tmdb_series_id": 2673,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "The Best Chrismukkah Ever",
+   "resolved_as": "S01E13"
+  },
+  {
+   "series": "The O.C.",
+   "season": 2,
+   "episode": 6,
+   "title": "The Chrismukkah That Almost Wasn't",
+   "tmdb_series_id": 2673,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "The Chrismukkah That Almost Wasn't",
+   "resolved_as": "S02E06"
+  },
+  {
+   "series": "The O.C.",
+   "season": 3,
+   "episode": 10,
+   "title": "The Chrismukkah Bar Mitz-vahkkah",
+   "tmdb_series_id": 2673,
+   "status": "variant",
+   "note": "TMDB title \"The Chrismukkah Bar-Mitzvahkkah\"",
+   "tmdb_title": "The Chrismukkah Bar-Mitzvahkkah",
+   "resolved_as": "S03E10"
+  },
+  {
+   "series": "The O.C.",
+   "season": 4,
+   "episode": 7,
+   "title": "The Chrismukk-huh?",
+   "tmdb_series_id": 2673,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "The Chrismukk-huh?",
+   "resolved_as": "S04E07"
+  },
+  {
+   "series": "The O.C.",
+   "series_resolution": true,
+   "tmdb_series_id": 2673,
+   "tmdb_name": "The O.C.",
+   "first_air_date": "2003-08-05",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt0362359"
+  },
+  {
+   "series": "The West Wing",
+   "season": 1,
+   "episode": 10,
+   "title": "In Excelsis Deo",
+   "tmdb_series_id": 688,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "In Excelsis Deo",
+   "resolved_as": "S01E10"
+  },
+  {
+   "series": "The West Wing",
+   "season": 2,
+   "episode": 10,
+   "title": "Noël",
+   "tmdb_series_id": 688,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Noël",
+   "resolved_as": "S02E10"
+  },
+  {
+   "series": "The West Wing",
+   "season": 3,
+   "episode": 10,
+   "title": "Bartlet for America",
+   "tmdb_series_id": 688,
+   "status": "remapped",
+   "note": "title found at S03E09 on TMDB",
+   "tmdb_title": "Bartlet for America",
+   "resolved_as": "S03E09"
+  },
+  {
+   "series": "The West Wing",
+   "season": 4,
+   "episode": 11,
+   "title": "Holy Night",
+   "tmdb_series_id": 688,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Holy Night",
+   "resolved_as": "S04E11"
+  },
+  {
+   "series": "The West Wing",
+   "series_resolution": true,
+   "tmdb_series_id": 688,
+   "tmdb_name": "The West Wing",
+   "first_air_date": "1999-09-22",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt0200276"
+  },
+  {
+   "series": "NCIS",
+   "season": 6,
+   "episode": 11,
+   "title": "Silent Night",
+   "tmdb_series_id": 4614,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Silent Night",
+   "resolved_as": "S06E11"
+  },
+  {
+   "series": "NCIS",
+   "season": 7,
+   "episode": 10,
+   "title": "Faith",
+   "tmdb_series_id": 4614,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Faith",
+   "resolved_as": "S07E10"
+  },
+  {
+   "series": "NCIS",
+   "season": 8,
+   "episode": 10,
+   "title": "False Witness",
+   "tmdb_series_id": 4614,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "False Witness",
+   "resolved_as": "S08E10"
+  },
+  {
+   "series": "NCIS",
+   "season": 9,
+   "episode": 11,
+   "title": "Newborn King",
+   "tmdb_series_id": 4614,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Newborn King",
+   "resolved_as": "S09E11"
+  },
+  {
+   "series": "NCIS",
+   "season": 10,
+   "episode": 10,
+   "title": "You Better Watch Out",
+   "tmdb_series_id": 4614,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "You Better Watch Out",
+   "resolved_as": "S10E10"
+  },
+  {
+   "series": "NCIS",
+   "season": 11,
+   "episode": 11,
+   "title": "Homesick",
+   "tmdb_series_id": 4614,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Homesick",
+   "resolved_as": "S11E11"
+  },
+  {
+   "series": "NCIS",
+   "season": 12,
+   "episode": 10,
+   "title": "House Rules",
+   "tmdb_series_id": 4614,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "House Rules",
+   "resolved_as": "S12E10"
+  },
+  {
+   "series": "NCIS",
+   "series_resolution": true,
+   "tmdb_series_id": 4614,
+   "tmdb_name": "NCIS",
+   "first_air_date": "2003-09-23",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt0364845"
+  },
+  {
+   "series": "The Bear",
+   "season": 2,
+   "episode": 6,
+   "title": "Fishes",
+   "tmdb_series_id": 136315,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Fishes",
+   "resolved_as": "S02E06"
+  },
+  {
+   "series": "The Bear",
+   "series_resolution": true,
+   "tmdb_series_id": 136315,
+   "tmdb_name": "The Bear",
+   "first_air_date": "2022-06-23",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt14452776"
+  },
+  {
+   "series": "Schitt's Creek",
+   "season": 4,
+   "episode": 13,
+   "title": "Merry Christmas, Johnny Rose",
+   "tmdb_series_id": 61662,
+   "status": "remapped",
+   "note": "title found at S00E09 on TMDB",
+   "tmdb_title": "Merry Christmas, Johnny Rose",
+   "resolved_as": "S00E09"
+  },
+  {
+   "series": "Schitt's Creek",
+   "series_resolution": true,
+   "tmdb_series_id": 61662,
+   "tmdb_name": "Schitt's Creek",
+   "first_air_date": "2015-01-13",
+   "origin_country": [
+    "CA"
+   ],
+   "imdb_id": "tt3526078"
+  },
+  {
+   "series": "Arrow",
+   "season": 1,
+   "episode": 9,
+   "title": "Year's End",
+   "tmdb_series_id": 1412,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Year's End",
+   "resolved_as": "S01E09"
+  },
+  {
+   "series": "Arrow",
+   "season": 2,
+   "episode": 9,
+   "title": "Three Ghosts",
+   "tmdb_series_id": 1412,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Three Ghosts",
+   "resolved_as": "S02E09"
+  },
+  {
+   "series": "Arrow",
+   "season": 3,
+   "episode": 9,
+   "title": "The Climb",
+   "tmdb_series_id": 1412,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "The Climb",
+   "resolved_as": "S03E09"
+  },
+  {
+   "series": "Arrow",
+   "season": 4,
+   "episode": 9,
+   "title": "Dark Waters",
+   "tmdb_series_id": 1412,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Dark Waters",
+   "resolved_as": "S04E09"
+  },
+  {
+   "series": "Arrow",
+   "series_resolution": true,
+   "tmdb_series_id": 1412,
+   "tmdb_name": "Arrow",
+   "first_air_date": "2012-10-10",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt2193021"
+  },
+  {
+   "series": "The Flash (2014)",
+   "season": 3,
+   "episode": 9,
+   "title": "The Present",
+   "tmdb_series_id": 60735,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "The Present",
+   "resolved_as": "S03E09"
+  },
+  {
+   "series": "The Flash (2014)",
+   "series_resolution": true,
+   "tmdb_series_id": 60735,
+   "tmdb_name": "The Flash",
+   "first_air_date": "2014-10-07",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt3107288"
+  },
+  {
+   "series": "Hawkeye (2021)",
+   "season": 1,
+   "episode": 1,
+   "title": "Never Meet Your Heroes",
+   "tmdb_series_id": 88329,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Never Meet Your Heroes",
+   "resolved_as": "S01E01"
+  },
+  {
+   "series": "Hawkeye (2021)",
+   "season": 1,
+   "episode": 2,
+   "title": "Hide and Seek",
+   "tmdb_series_id": 88329,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Hide and Seek",
+   "resolved_as": "S01E02"
+  },
+  {
+   "series": "Hawkeye (2021)",
+   "season": 1,
+   "episode": 3,
+   "title": "Echoes",
+   "tmdb_series_id": 88329,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Echoes",
+   "resolved_as": "S01E03"
+  },
+  {
+   "series": "Hawkeye (2021)",
+   "season": 1,
+   "episode": 4,
+   "title": "Partners, Am I Right?",
+   "tmdb_series_id": 88329,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Partners, Am I Right?",
+   "resolved_as": "S01E04"
+  },
+  {
+   "series": "Hawkeye (2021)",
+   "season": 1,
+   "episode": 5,
+   "title": "Ronin",
+   "tmdb_series_id": 88329,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "Ronin",
+   "resolved_as": "S01E05"
+  },
+  {
+   "series": "Hawkeye (2021)",
+   "season": 1,
+   "episode": 6,
+   "title": "So This Is Christmas?",
+   "tmdb_series_id": 88329,
+   "status": "matched",
+   "note": null,
+   "tmdb_title": "So This Is Christmas?",
+   "resolved_as": "S01E06"
+  },
+  {
+   "series": "Hawkeye (2021)",
+   "series_resolution": true,
+   "tmdb_series_id": 88329,
+   "tmdb_name": "Hawkeye",
+   "first_air_date": "2021-11-24",
+   "origin_country": [
+    "US"
+   ],
+   "imdb_id": "tt10160804"
+  },
+  {
+   "series": "Doctor Who (2005)",
+   "season": 0,
+   "episode": 0,
+   "title": "The Christmas Invasion",
+   "air_date": "2005-12-25",
+   "tmdb_series_id": 57243,
+   "status": "matched",
+   "note": "special found at S00E02",
+   "tmdb_title": "The Christmas Invasion",
+   "resolved_as": "S00E02"
+  },
+  {
+   "series": "Doctor Who (2005)",
+   "season": 0,
+   "episode": 0,
+   "title": "The Runaway Bride",
+   "air_date": "2006-12-25",
+   "tmdb_series_id": 57243,
+   "status": "matched",
+   "note": "special found at S00E04",
+   "tmdb_title": "The Runaway Bride",
+   "resolved_as": "S00E04"
+  },
+  {
+   "series": "Doctor Who (2005)",
+   "season": 0,
+   "episode": 0,
+   "title": "Voyage of the Damned",
+   "air_date": "2007-12-25",
+   "tmdb_series_id": 57243,
+   "status": "matched",
+   "note": "special found at S00E07",
+   "tmdb_title": "Voyage of the Damned",
+   "resolved_as": "S00E07"
+  },
+  {
+   "series": "Doctor Who (2005)",
+   "season": 0,
+   "episode": 0,
+   "title": "The Next Doctor",
+   "air_date": "2008-12-25",
+   "tmdb_series_id": 57243,
+   "status": "matched",
+   "note": "special found at S00E09",
+   "tmdb_title": "The Next Doctor",
+   "resolved_as": "S00E09"
+  },
+  {
+   "series": "Doctor Who (2005)",
+   "season": 0,
+   "episode": 0,
+   "title": "The End of Time (1)",
+   "air_date": "2009-12-25",
+   "tmdb_series_id": 57243,
+   "status": "matched",
+   "note": "special found at S00E16",
+   "tmdb_title": "The End of Time (1)",
+   "resolved_as": "S00E16"
+  },
+  {
+   "series": "Doctor Who (2005)",
+   "season": 0,
+   "episode": 0,
+   "title": "A Christmas Carol",
+   "air_date": "2010-12-25",
+   "tmdb_series_id": 57243,
+   "status": "matched",
+   "note": "special found at S00E34",
+   "tmdb_title": "A Christmas Carol",
+   "resolved_as": "S00E34"
+  },
+  {
+   "series": "Doctor Who (2005)",
+   "season": 0,
+   "episode": 0,
+   "title": "The Doctor, the Widow and the Wardrobe",
+   "air_date": "2011-12-25",
+   "tmdb_series_id": 57243,
+   "status": "matched",
+   "note": "special found at S00E47",
+   "tmdb_title": "The Doctor, the Widow and the Wardrobe",
+   "resolved_as": "S00E47"
+  },
+  {
+   "series": "Doctor Who (2005)",
+   "season": 0,
+   "episode": 0,
+   "title": "The Snowmen",
+   "air_date": "2012-12-25",
+   "tmdb_series_id": 57243,
+   "status": "matched",
+   "note": "special found at S00E66",
+   "tmdb_title": "The Snowmen",
+   "resolved_as": "S00E66"
+  },
+  {
+   "series": "Doctor Who (2005)",
+   "season": 0,
+   "episode": 0,
+   "title": "The Time of the Doctor",
+   "air_date": "2013-12-25",
+   "tmdb_series_id": 57243,
+   "status": "matched",
+   "note": "special found at S00E84",
+   "tmdb_title": "The Time of the Doctor",
+   "resolved_as": "S00E84"
+  },
+  {
+   "series": "Doctor Who (2005)",
+   "season": 0,
+   "episode": 0,
+   "title": "Last Christmas",
+   "air_date": "2014-12-25",
+   "tmdb_series_id": 57243,
+   "status": "matched",
+   "note": "special found at S00E142",
+   "tmdb_title": "Last Christmas",
+   "resolved_as": "S00E142"
+  },
+  {
+   "series": "Doctor Who (2005)",
+   "season": 0,
+   "episode": 0,
+   "title": "The Husbands of River Song",
+   "air_date": "2015-12-25",
+   "tmdb_series_id": 57243,
+   "status": "matched",
+   "note": "special found at S00E148",
+   "tmdb_title": "The Husbands of River Song",
+   "resolved_as": "S00E148"
+  },
+  {
+   "series": "Doctor Who (2005)",
+   "season": 0,
+   "episode": 0,
+   "title": "The Return of Doctor Mysterio",
+   "air_date": "2016-12-25",
+   "tmdb_series_id": 57243,
+   "status": "matched",
+   "note": "special found at S00E149",
+   "tmdb_title": "The Return of Doctor Mysterio",
+   "resolved_as": "S00E149"
+  },
+  {
+   "series": "Doctor Who (2005)",
+   "season": 0,
+   "episode": 0,
+   "title": "Twice Upon a Time",
+   "air_date": "2017-12-25",
+   "tmdb_series_id": 57243,
+   "status": "matched",
+   "note": "special found at S00E154",
+   "tmdb_title": "Twice Upon a Time",
+   "resolved_as": "S00E154"
+  },
+  {
+   "series": "Doctor Who (2024)",
+   "season": 0,
+   "episode": 0,
+   "title": "The Church on Ruby Road",
+   "air_date": "2023-12-25",
+   "tmdb_series_id": 239770,
+   "status": "matched",
+   "note": "special found at S00E04",
+   "tmdb_title": "The Church on Ruby Road",
+   "resolved_as": "S00E04"
+  },
+  {
+   "series": "Doctor Who (2024)",
+   "season": 0,
+   "episode": 0,
+   "title": "Joy to the World",
+   "air_date": "2024-12-25",
+   "tmdb_series_id": 239770,
+   "status": "matched",
+   "note": "special found at S00E05",
+   "tmdb_title": "Joy to the World",
+   "resolved_as": "S00E05"
+  },
+  {
+   "series": "Sherlock (2010)",
+   "season": 0,
+   "episode": 0,
+   "title": "The Abominable Bride",
+   "air_date": "2016-01-01",
+   "tmdb_series_id": 19885,
+   "status": "matched",
+   "note": "special found at S00E09",
+   "tmdb_title": "The Abominable Bride",
+   "resolved_as": "S00E09"
+  },
+  {
+   "series": "Black Mirror",
+   "season": 0,
+   "episode": 0,
+   "title": "White Christmas",
+   "air_date": "2014-12-16",
+   "tmdb_series_id": 42009,
+   "status": "matched",
+   "note": "special found at S02E04",
+   "tmdb_title": "White Christmas",
+   "resolved_as": "S02E04"
+  },
+  {
+   "series": "Ghosts (2019)",
+   "season": 0,
+   "episode": 0,
+   "title": "The Ghost of Christmas",
+   "air_date": "2020-12-23",
+   "tmdb_series_id": 17174,
+   "status": "matched",
+   "note": "special found at S00E01",
+   "tmdb_title": "The Ghost of Christmas",
+   "resolved_as": "S00E01"
+  },
+  {
+   "series": "Ghosts (2019)",
+   "season": 0,
+   "episode": 0,
+   "title": "He Came!",
+   "air_date": "2021-12-23",
+   "tmdb_series_id": 17174,
+   "status": "matched",
+   "note": "special found at S00E02",
+   "tmdb_title": "He Came!",
+   "resolved_as": "S00E02"
+  },
+  {
+   "series": "Ghosts (2019)",
+   "season": 0,
+   "episode": 0,
+   "title": "It's Behind You",
+   "air_date": "2022-12-25",
+   "tmdb_series_id": 17174,
+   "status": "matched",
+   "note": "special found at S00E03",
+   "tmdb_title": "It's Behind You",
+   "resolved_as": "S00E03"
+  },
+  {
+   "series": "Ghosts (2019)",
+   "season": 0,
+   "episode": 0,
+   "title": "A Christmas Gift",
+   "air_date": "2023-12-25",
+   "tmdb_series_id": 17174,
+   "status": "matched",
+   "note": "special found at S00E04",
+   "tmdb_title": "A Christmas Gift",
+   "resolved_as": "S00E04"
+  },
+  {
+   "series": "Downton Abbey",
+   "season": 0,
+   "episode": 0,
+   "title": "Christmas at Downton Abbey",
+   "air_date": "2011-12-25",
+   "tmdb_series_id": 33907,
+   "status": "matched",
+   "note": "special found at S00E02",
+   "tmdb_title": "Christmas at Downton Abbey",
+   "resolved_as": "S00E02"
+  },
+  {
+   "series": "Downton Abbey",
+   "season": 0,
+   "episode": 0,
+   "title": "A Journey to the Highlands",
+   "air_date": "2012-12-25",
+   "tmdb_series_id": 33907,
+   "status": "matched",
+   "note": "special found at S00E03",
+   "tmdb_title": "A Journey to the Highlands",
+   "resolved_as": "S00E03"
+  },
+  {
+   "series": "Downton Abbey",
+   "season": 0,
+   "episode": 0,
+   "title": "The London Season",
+   "air_date": "2013-12-25",
+   "tmdb_series_id": 33907,
+   "status": "matched",
+   "note": "special found at S00E05",
+   "tmdb_title": "The London Season",
+   "resolved_as": "S00E05"
+  },
+  {
+   "series": "Downton Abbey",
+   "season": 0,
+   "episode": 0,
+   "title": "A Moorland Holiday",
+   "air_date": "2014-12-25",
+   "tmdb_series_id": 33907,
+   "status": "matched",
+   "note": "special found at S00E06",
+   "tmdb_title": "A Moorland Holiday",
+   "resolved_as": "S00E06"
+  },
+  {
+   "series": "Downton Abbey",
+   "season": 0,
+   "episode": 0,
+   "title": "The Finale",
+   "air_date": "2015-12-25",
+   "tmdb_series_id": 33907,
+   "status": "unresolved",
+   "note": "no episode with this title and air date"
   }
  ],
  "halloween-episodes": [

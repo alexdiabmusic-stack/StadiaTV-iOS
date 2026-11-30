@@ -2,7 +2,7 @@
 """
 Resolves the curated holiday episode lists (christmas-episodes.json, halloween-episodes.json) against TMDB and writes:
 
-  * composeApp/.../features/explore/HolidayEpisodesData.kt  - the verified catalog the app ships (generated; don't edit)
+  * bannerCore/.../features/explore/HolidayEpisodesData.kt  - the verified catalog the app ships (generated; don't edit)
   * scripts/holiday-episodes/verification-report.md / .json - every entry's outcome, for editorial review
 
 The seed lists are the editorial source of truth. Each entry is "series name, season, episode, title". An entry is
@@ -35,7 +35,7 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
-OUT_KT = os.path.join(ROOT, "composeApp/src/commonMain/kotlin/com/nuvio/app/features/explore/HolidayEpisodesData.kt")
+OUT_KT = os.path.join(ROOT, "bannerCore/src/commonMain/kotlin/com/nuvio/app/features/explore/HolidayEpisodesData.kt")
 CATALOGS = ["christmas-episodes.json", "halloween-episodes.json"]
 
 
@@ -119,6 +119,10 @@ def parse_series(name):
 def resolve_series(name):
     base, country, year = parse_series(name)
     results = (get("search/tv", query=base) or {}).get("results", [])
+    if year:
+        # A year hint also asks TMDB for that first-air year, so a remake that lives under its own listing (Doctor Who 2023)
+        # is found even when the plain search is crowded with the original.
+        results = results + ((get("search/tv", query=base, first_air_date_year=year) or {}).get("results", []))
     exact = [r for r in results if normalize(r.get("name", "")) == normalize(base) or normalize(r.get("original_name", "")) == normalize(base)]
     pool = exact or results[:3]
     if country:
@@ -155,6 +159,32 @@ def find_by_title(series_id, season_number, title):
             if normalize(ep.get("name", "")) == normalize(title) or similar(ep.get("name", ""), title) >= 0.92:
                 return s, ep, data
     return None
+
+
+def find_special(series_id, air_date, title):
+    """A broadcast special (a Christmas Day episode that has no episode number of its own in the seed): the episode, in any
+    season or among the specials, whose title matches and that aired on `air_date` (+/- 2 days for time zones)."""
+    details = get(f"tv/{series_id}") or {}
+    numbers = sorted({x.get("season_number") for x in details.get("seasons", []) if x.get("season_number") is not None}, key=lambda n: (n != 0, n))
+    want = datetime.date.fromisoformat(air_date)
+    best = None
+    for n in numbers:
+        data = season(series_id, n)
+        for ep in (data or {}).get("episodes", []):
+            air = ep.get("air_date")
+            if not air:
+                continue
+            try:
+                gap = abs((datetime.date.fromisoformat(air) - want).days)
+            except ValueError:
+                continue
+            name = ep.get("name", "")
+            same = normalize(name) == normalize(title) or canonical(name) == canonical(title) or loose(name) == loose(title) or similar(name, title) >= 0.88
+            if same and gap <= 2:
+                return n, ep, data, "matched" if normalize(name) == normalize(title) else "variant"
+            if same and best is None:
+                best = (n, ep, data, "date differs")
+    return best
 
 
 def resolve(catalog_file, today):
@@ -227,6 +257,34 @@ def resolve(catalog_file, today):
         if series:
             report.append({"series": series_name, "series_resolution": True, "tmdb_series_id": series["id"], "tmdb_name": series["name"],
                            "first_air_date": series["first_air_date"], "origin_country": series["origin_country"], "imdb_id": series["imdb_id"]})
+    for series_name, specials in seed.get("specials", {}).items():
+        series = resolve_series(series_name)
+        for air_date, title in specials:
+            row = {"series": series_name, "season": 0, "episode": 0, "title": title, "air_date": air_date}
+            if not series:
+                report.append({**row, "status": "unresolved", "note": "series not found on TMDB"})
+                continue
+            row["tmdb_series_id"] = series["id"]
+            found = find_special(series["id"], air_date, title)
+            if not found or found[3] == "date differs":
+                note = "no episode with this title and air date" if not found else f'title found at S{found[0]:02d}E{found[1].get("episode_number"):02d} but aired {found[1].get("air_date")}, not {air_date}'
+                report.append({**row, "status": "mismatched" if found else "unresolved", "note": note})
+                continue
+            s_used, ep, data, status = found
+            note = f'special found at S{s_used:02d}E{ep.get("episode_number"):02d}'
+            key = (series["id"], ep["id"])
+            if key in seen:
+                report.append({**row, "status": "duplicate", "note": f"same TMDB episode as {seen[key]}", "tmdb_title": ep.get("name")})
+                continue
+            seen[key] = f'special {air_date} "{title}"'
+            accepted.append({
+                "series_name": series["name"], "series_id": series["id"], "imdb_id": series["imdb_id"],
+                "season": s_used, "episode": ep["episode_number"], "episode_id": ep["id"], "title": ep.get("name") or title,
+                "air_date": ep.get("air_date") or "", "still": ep.get("still_path"), "season_poster": (data or {}).get("poster_path"),
+                "series_backdrop": series["backdrop"], "series_poster": series["poster"], "runtime": ep.get("runtime"),
+                "overview": (ep.get("overview") or "")[:400],
+            })
+            report.append({**row, "status": status, "note": note, "tmdb_title": ep.get("name"), "resolved_as": f'S{s_used:02d}E{ep["episode_number"]:02d}'})
     return seed, accepted, report
 
 
@@ -249,7 +307,7 @@ def main():
         f"// Resolved {today}.",
         "package com.nuvio.app.features.explore",
         "",
-        "internal val HOLIDAY_EPISODE_COLLECTIONS: Map<String, List<HolidayEpisode>> = mapOf(",
+        "val HOLIDAY_EPISODE_COLLECTIONS: Map<String, List<HolidayEpisode>> = mapOf(",
     ]
     for cid, _, accepted in collections:
         lines.append(f"    {kt(cid)} to listOf(")

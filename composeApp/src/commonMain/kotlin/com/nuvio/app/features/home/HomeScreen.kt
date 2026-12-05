@@ -1402,7 +1402,8 @@ fun HomeScreen(
                         }
 
                         // Home's own lists, the same for everyone: New on Digital first, then trending, new and themed.
-                        if (!trending.loadedOnce) {
+                        // Placeholders only while there is nothing yet to show: once the Top 10 or any row is in, later rows just join below.
+                        if (!trending.loadedOnce && trending.top10.isEmpty() && trending.rows.isEmpty()) {
                             item(key = "home_curated_skeleton", contentType = HOME_CATALOG_ROW_CONTENT_TYPE) {
                                 Column {
                                     repeat(2) { HomeSkeletonRow(modifier = Modifier.padding(start = homeSectionPadding, bottom = 16.dp)) }

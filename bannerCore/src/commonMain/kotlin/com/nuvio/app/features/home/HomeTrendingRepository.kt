@@ -1,6 +1,7 @@
 package com.nuvio.app.features.home
 import com.nuvio.app.features.tmdb.TmdbRuntime
 import com.nuvio.app.features.tmdb.CoreClock
+import com.nuvio.app.features.tmdb.CoreKeyValue
 
 import com.nuvio.app.features.addons.httpGetText
 import com.nuvio.app.features.tmdb.buildTmdbUrl
@@ -11,12 +12,16 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -25,6 +30,58 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
+
+/**
+ * The last curated lists, kept on the device so Home opens with them already in place and refreshes them quietly
+ * (instead of showing grey placeholders until about four hundred TMDB lookups have finished). Only what a poster card
+ * needs is stored, with the description shortened, so the blob stays small.
+ */
+internal object HomeTrendingSnapshot {
+    @Serializable
+    private data class Item(
+        val id: String, val type: String, val name: String, val poster: String? = null, val banner: String? = null,
+        val logo: String? = null, val description: String? = null, val releaseInfo: String? = null, val rawReleaseDate: String? = null,
+        val popularity: Double? = null, val voteCount: Int? = null, val imdbRating: String? = null, val genres: List<String> = emptyList(),
+        val rawPosterUrl: String? = null, val landscapePoster: String? = null, val rawLandscapePosterUrl: String? = null,
+        val language: String? = null, val ageRating: String? = null,
+    )
+
+    @Serializable private data class Row(val key: String, val title: String, val items: List<Item>)
+
+    @Serializable
+    private data class Blob(val savedAtMs: Long, val top10: List<Item>, val comingSoon: List<Item>, val rows: List<Row>)
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private fun MetaPreview.toItem() = Item(
+        id, type, name, poster, banner, logo, description?.take(200), releaseInfo, rawReleaseDate, popularity, voteCount, imdbRating,
+        genres.take(4), rawPosterUrl, landscapePoster, rawLandscapePosterUrl, language, ageRating,
+    )
+
+    private fun Item.toPreview() = MetaPreview(
+        id = id, type = type, name = name, poster = poster, banner = banner, logo = logo, description = description, releaseInfo = releaseInfo,
+        rawReleaseDate = rawReleaseDate, popularity = popularity, voteCount = voteCount, imdbRating = imdbRating, genres = genres,
+        rawPosterUrl = rawPosterUrl, landscapePoster = landscapePoster, rawLandscapePosterUrl = rawLandscapePosterUrl, language = language, ageRating = ageRating,
+    )
+
+    fun encode(savedAtMs: Long, state: HomeTrendingState): String = json.encodeToString(
+        Blob.serializer(),
+        Blob(savedAtMs, state.top10.map { it.toItem() }, state.comingSoon.map { it.toItem() }, state.rows.map { r -> Row(r.key, r.title, r.items.map { it.toItem() }) }),
+    )
+
+    /** The saved time and the lists, or null when there is nothing usable (never throws). */
+    fun decode(text: String?): Pair<Long, HomeTrendingState>? {
+        if (text.isNullOrBlank()) return null
+        val blob = runCatching { json.decodeFromString(Blob.serializer(), text) }.getOrNull() ?: return null
+        if (blob.top10.isEmpty()) return null
+        return blob.savedAtMs to HomeTrendingState(
+            comingSoon = blob.comingSoon.map { it.toPreview() },
+            top10 = blob.top10.map { it.toPreview() },
+            rows = blob.rows.map { r -> CuratedRow(r.key, r.title, r.items.map { it.toPreview() }) },
+            loadedOnce = true,
+        )
+    }
+}
 
 /** One curated row: a title and what is in it. */
 data class CuratedRow(val key: String, val title: String, val items: List<MetaPreview>)
@@ -72,15 +129,47 @@ object HomeTrendingRepository {
     val state: StateFlow<HomeTrendingState> = _state.asStateFlow()
     private var loadedAtMs = 0L
     private var job: Job? = null
+    private var restoreTried = false
+    /** The lists on screen came from the saved copy: the refresh replaces them in one go instead of rebuilding them row by row. */
+    private var shownFromSnapshot = false
+    private const val SNAPSHOT_STORE = "home_trending"
+    private const val SNAPSHOT_KEY = "snapshot_v1"
+    private const val SNAPSHOT_MAX_AGE_MS = 3L * 24 * 60 * 60 * 1000
+    /** However long the lookups take, the grey placeholders go after this: rows that are ready are shown, the rest join as they land. */
+    private const val PLACEHOLDER_MAX_MS = 5_000L
+    /** After the first batch of rows (the ones on or just below the first screen) the rest follow at an easy pace. */
+    private const val STAGE_GAP_MS = 900L
+    /** How many rows, from the top, get their next titles fetched quietly in advance so a swipe finds them ready. */
+    private const val WARM_ROWS = 6
+    private const val WARM_START_MS = 2_500L
+    private const val WARM_GAP_MS = 600L
+    private var warmJob: Job? = null
+    private val prefetchLock = Mutex()
+    private val prefetched = HashMap<String, List<MetaPreview>>()
+
+    private fun restoreSnapshot() {
+        if (restoreTried) return
+        restoreTried = true
+        if (_state.value.top10.isNotEmpty()) return
+        val (savedAt, state) = HomeTrendingSnapshot.decode(runCatching { CoreKeyValue.getString(SNAPSHOT_STORE, SNAPSHOT_KEY) }.getOrNull()) ?: return
+        if (CoreClock.nowMs() - savedAt > SNAPSHOT_MAX_AGE_MS) return
+        _state.value = state
+        loadedAtMs = savedAt
+        shownFromSnapshot = true
+    }
 
     fun ensureLoaded() {
         if (job?.isActive == true) return
+        restoreSnapshot()
         val s = _state.value
         // An empty result (offline, or TMDB had nothing) is retried soon, but not on every visit to Home.
         val maxAge = if (s.top10.isNotEmpty()) MAX_AGE_MS else EMPTY_RETRY_MS
         if (s.loadedOnce && CoreClock.nowMs() - loadedAtMs < maxAge) return
         job = scope.launch {
+            // The placeholders have a time limit of their own; the load keeps going behind them.
+            val watchdog = launch { delay(PLACEHOLDER_MAX_MS); _state.value = _state.value.copy(loadedOnce = true) }
             runCatching { load() }
+            watchdog.cancel()
             _state.value = _state.value.copy(loadedOnce = true)
             runCatching { DigitalAvailability.persist() }
         }
@@ -94,8 +183,11 @@ object HomeTrendingRepository {
         val chart = async { available("trending/all/day", emptyMap(), mediaType = null, limit = 10) }
         val soon = async { comingToDigital(today, region) }
         val top10 = chart.await()
-        _state.value = _state.value.copy(top10 = top10)
-        _state.value = _state.value.copy(comingSoon = soon.await())
+        val live = shownFromSnapshot
+        // With a saved copy on screen nothing is published until the fresh lists are complete, so rows never shrink and regrow.
+        if (!live) _state.value = _state.value.copy(top10 = top10)
+        val comingSoon = soon.await()
+        if (!live) _state.value = _state.value.copy(comingSoon = comingSoon)
 
         val digitalNow = mapOf(
             "region" to region, "with_release_type" to "4",
@@ -113,7 +205,7 @@ object HomeTrendingRepository {
         val wanted = 18
         val fill = wanted + 4
         class Spec(val key: String, val title: String, val endpoint: String, val query: Map<String, String>, val mediaType: String) {
-            suspend fun fetch(): List<MetaPreview> = available(endpoint, query, mediaType, fill)
+            suspend fun fetch(): List<MetaPreview> = available(endpoint, query, mediaType, fill) { used -> pagingSources[key]?.nextPage = used + 1 }
         }
         fun m(key: String, title: String, endpoint: String, q: Map<String, String> = emptyMap()) = Spec(key, title, endpoint, q, "movie")
         fun t(key: String, title: String, endpoint: String, q: Map<String, String> = emptyMap()) = Spec(key, title, endpoint, q, "tv")
@@ -141,10 +233,15 @@ object HomeTrendingRepository {
         // Fetched a few at a time and shown as each batch lands, so the top of the page doesn't wait for the bottom.
         // Each title shows once down the page: a later row skips anything an earlier one (or a Top 10) already has.
         pagingSources.clear()
+        warmJob?.cancel()
+        prefetchLock.withLock { prefetched.clear() }
         specs.forEach { pagingSources[it.key] = PagingSource(it.endpoint, it.query, it.mediaType) }
         val seen = top10.mapTo(HashSet()) { it.id }
         val rows = ArrayList<CuratedRow>()
-        for (batch in specs.chunked(4)) {
+        for ((index, batch) in specs.chunked(4).withIndex()) {
+            // The first batch (the rows on and just below the first screen) goes straight away; the others wait a moment each, so
+            // the network and the screen belong to what is being looked at, and they stay in step with the add-on rows.
+            if (index > 0) delay(STAGE_GAP_MS)
             val fetched = batch.map { spec -> async { spec to runCatching { spec.fetch() }.getOrDefault(emptyList()) } }.awaitAll()
             fetched.forEach { (spec, items) ->
                 val fresh = items.filter { seen.add(it.id) }.take(wanted)
@@ -154,9 +251,35 @@ object HomeTrendingRepository {
                 val row = (fresh + topUp).take(maxOf(fresh.size, MIN_ROW))
                 if (row.size >= MIN_ROW_SHOWN) rows += CuratedRow(spec.key, spec.title, row)
             }
-            _state.value = _state.value.copy(rows = rows.toList())
+            if (!live) _state.value = _state.value.copy(rows = rows.toList())
         }
-        loadedAtMs = CoreClock.nowMs()
+        // An offline or empty answer never replaces a saved copy that was good.
+        if (top10.isNotEmpty() || !live) {
+            _state.value = _state.value.copy(top10 = top10, comingSoon = comingSoon, rows = rows.toList())
+            shownFromSnapshot = false
+            loadedAtMs = CoreClock.nowMs()
+            if (top10.isNotEmpty()) runCatching { CoreKeyValue.putString(SNAPSHOT_STORE, SNAPSHOT_KEY, HomeTrendingSnapshot.encode(loadedAtMs, _state.value)) }
+            warmAhead()
+        }
+    }
+
+    /**
+     * Quietly fetches the next titles of the first few rows, one row at a time, so that swiping a row to its end finds more
+     * already waiting instead of fetching then. Everything else (the lower rows) is fetched only when a row is actually scrolled.
+     */
+    private fun warmAhead() {
+        warmJob?.cancel()
+        warmJob = scope.launch {
+            delay(WARM_START_MS)
+            for (row in _state.value.rows.take(WARM_ROWS)) {
+                if (prefetchLock.withLock { prefetched.containsKey(row.key) }) continue
+                val state = _state.value
+                val onPage = HashSet<String>().apply { state.top10.forEach { add(it.id) }; state.comingSoon.forEach { add(it.id) }; state.rows.forEach { r -> r.items.forEach { add(it.id) } } }
+                val more = runCatching { fetchMore(row.key, row.items, onPage) }.getOrDefault(emptyList())
+                if (more.isNotEmpty()) prefetchLock.withLock { prefetched[row.key] = more }
+                delay(WARM_GAP_MS)
+            }
+        }
     }
 
     // ---- endless rows ------------------------------------------------------------------------------------------------
@@ -180,6 +303,13 @@ object HomeTrendingRepository {
      * (then the row is finished).
      */
     suspend fun loadMore(key: String, base: List<MetaPreview>, shown: Set<String>): List<MetaPreview> {
+        // What was fetched in advance goes first (minus anything that has meanwhile appeared elsewhere on the page).
+        val ready = prefetchLock.withLock { prefetched.remove(key) }.orEmpty().filter { it.id !in shown }
+        if (ready.size >= 6) return ready
+        return ready + fetchMore(key, base, shown + ready.map { it.id })
+    }
+
+    private suspend fun fetchMore(key: String, base: List<MetaPreview>, shown: Set<String>): List<MetaPreview> {
         val src = pagingSources.getOrPut(key) { PagingSource(null, emptyMap(), "movie") }
         if (src.exhausted || src.loading) return emptyList()
         src.loading = true
@@ -295,27 +425,35 @@ object HomeTrendingRepository {
      * titles by. Candidates are checked ten at a time and the checking stops as soon as the row is full.
      */
     /** [mediaType] is "movie" or "tv", or null for a mixed list where each entry says what it is. */
-    private suspend fun available(endpoint: String, query: Map<String, String>, mediaType: String?, limit: Int): List<MetaPreview> {
-        val candidates = results(endpoint, query)
-            .filter { it.str("poster_path") != null }
-            .filter { mediaType != null || it.str("media_type") == "movie" || it.str("media_type") == "tv" }
-            // Late-night and news shows chart every day and say nothing about what is worth watching.
-            .filterNot { o -> (o["genre_ids"] as? JsonArray).orEmpty().any { (it as? JsonPrimitive)?.intOrNull in TALK_AND_NEWS } }
+    private suspend fun available(endpoint: String, query: Map<String, String>, mediaType: String?, limit: Int, onPagesUsed: (Int) -> Unit = {}): List<MetaPreview> {
         val found = ArrayList<MetaPreview>()
-        for (window in candidates.chunked(10)) {
-            if (found.size >= limit) break
-            coroutineScope {
-                window.map { o ->
-                    async {
-                        val tmdbId = (o["id"] as? JsonPrimitive)?.intOrNull ?: return@async null
-                        val type = mediaType ?: o.str("media_type") ?: return@async null
-                        val ok = permits.withPermit { DigitalAvailability.check(type, tmdbId) } ?: return@async null
-                        o.toPreview(ok.imdbId, type == "tv")
-                    }
-                }.awaitAll().filterNotNull()
-            }.let { found += it }
+        var page = 1
+        // One TMDB page (20 titles) at a time, and the next only when the row is still short: most rows are full after one or two.
+        while (found.size < limit && page <= PAGES) {
+            val raw = results(endpoint, query, pages = 1, startPage = page)
+            page++
+            if (raw.isEmpty()) break
+            val candidates = raw
+                .filter { it.str("poster_path") != null }
+                .filter { mediaType != null || it.str("media_type") == "movie" || it.str("media_type") == "tv" }
+                // Late-night and news shows chart every day and say nothing about what is worth watching.
+                .filterNot { o -> (o["genre_ids"] as? JsonArray).orEmpty().any { (it as? JsonPrimitive)?.intOrNull in TALK_AND_NEWS } }
+            for (window in candidates.chunked(10)) {
+                if (found.size >= limit) break
+                coroutineScope {
+                    window.map { o ->
+                        async {
+                            val tmdbId = (o["id"] as? JsonPrimitive)?.intOrNull ?: return@async null
+                            val type = mediaType ?: o.str("media_type") ?: return@async null
+                            val ok = permits.withPermit { DigitalAvailability.check(type, tmdbId) } ?: return@async null
+                            o.toPreview(ok.imdbId, type == "tv")
+                        }
+                    }.awaitAll().filterNotNull()
+                }.let { found += it }
+            }
         }
-        return found.take(limit)
+        onPagesUsed(page - 1)
+        return found.distinctBy { it.id }.take(limit)
     }
 
     /**

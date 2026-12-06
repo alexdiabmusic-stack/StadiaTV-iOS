@@ -48,6 +48,12 @@ internal fun NuvioNavigator.openPreview(meta: MetaPreview) {
     navigate(CatalogRoute(launchId = launchId, title = meta.name, subtitle = subtitle))
 }
 
+/** Opens a title from a streaming hub: its page is drawn in that service's style. */
+internal fun NuvioNavigator.openProviderTitle(meta: MetaPreview, providerKey: String) {
+    if (ServerCatalog.collectionTarget(meta) != null) return openPreview(meta)
+    navigate(DetailRoute(type = meta.type, id = meta.id, title = meta.name, providerKey = providerKey))
+}
+
 @Composable
 internal fun CatalogDestination(
     route: CatalogRoute,

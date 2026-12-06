@@ -37,10 +37,13 @@ internal fun HomeComingToDigitalRow(
     modifier: Modifier = Modifier,
     onPosterClick: ((MetaPreview) -> Unit)? = null,
     onPosterLongClick: ((MetaPreview) -> Unit)? = null,
+    title: String = "Coming to Digital",
+    headerAction: (@Composable () -> Unit)? = null,
 ) {
     NuvioShelfSection(
-        title = "Coming to Digital",
+        title = title,
         entries = items,
+        headerAction = headerAction,
         modifier = modifier,
         headerHorizontalPadding = sectionPadding,
         rowContentPadding = PaddingValues(horizontal = sectionPadding),

@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -244,7 +247,12 @@ fun NuvioPosterZoomActionOverlay(
             ?: 0.675f
         val aspect = anchorAspect.coerceIn(0.35f, 2.4f)
         val maxPosterWidth = if (aspect >= 1f) maxWidth * 0.8f else maxWidth * 0.6f
-        val posterHeight = min(maxPosterWidth / aspect, maxHeight * 0.44f)
+        // A long menu shrinks the poster so every action stays between the status bar and the tab bar (about 56 dp a row,
+        // the title block, and room for the system bars and the floating tab bar).
+        val menuHeight = 56.dp * frozenActions.size + 96.dp
+        val roomForPoster = max(maxHeight - menuHeight - 190.dp, 150.dp)
+        val posterHeight = min(min(maxPosterWidth / aspect, maxHeight * 0.44f), roomForPoster)
+        val menuMaxHeight = max(maxHeight - posterHeight - 96.dp - 190.dp, 168.dp)
         val posterWidth = posterHeight * aspect
         val menuWidth = min(280.dp, maxWidth - NuvioTokens.Space.s48)
         val columnWidth = max(posterWidth, menuWidth)
@@ -333,7 +341,10 @@ fun NuvioPosterZoomActionOverlay(
                         shape = RoundedCornerShape(NuvioTokens.Space.s20.toPx())
                         clip = true
                     }
-                    .background(tokens.colors.surfaceElevated),
+                    .background(tokens.colors.surfaceElevated)
+                    // Whatever still does not fit scrolls inside the menu rather than sliding under the tab bar.
+                    .heightIn(max = menuMaxHeight)
+                    .verticalScroll(rememberScrollState()),
             ) {
                 frozenActions.forEachIndexed { index, action ->
                     if (index > 0) {

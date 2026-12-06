@@ -64,3 +64,16 @@ kotlin {
         }
     }
 }
+
+// Live Home audit (HomeLiveAuditTest, macOS tests only): runs only with -PhomeAudit=<output dir>, optionally
+// -PhomeAuditLabel=<name>. The test reads the TMDB key from the project's local.properties itself; only the file's path is passed.
+providers.gradleProperty("homeAudit").orNull?.let { auditOut ->
+    val auditLabel = providers.gradleProperty("homeAuditLabel").orNull ?: "audit"
+    val props = rootProject.layout.projectDirectory.file("local.properties").asFile.absolutePath
+    tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
+        environment("HOME_AUDIT_OUT", auditOut)
+        environment("HOME_AUDIT_LABEL", auditLabel)
+        environment("HOME_AUDIT_PROPS", props)
+        outputs.upToDateWhen { false }
+    }
+}

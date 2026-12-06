@@ -1915,6 +1915,7 @@ internal fun MainAppContent(
                                 onContinueWatchingLongPress = onContinueWatchingLongPress,
                                 onExploreCollectionClick = { id -> navController.navigate(ExploreCollectionRoute(id)) },
                                 onExploreBrowseClick = { navController.navigate(ExploreBrowserRoute()) },
+                                onStreamingServiceClick = { key -> navController.navigate(ProviderHubRoute(key)) },
                                 onLiveTvChannelClick = onLiveTvChannelClick,
                                 onLiveTvVodClick = onLiveTvVodClick,
                                 onSwitchProfile = onSwitchProfile,
@@ -2187,6 +2188,60 @@ internal fun MainAppContent(
                             onPosterLongClick = { meta -> openPosterActions(PosterActionTarget(preview = meta)) },
                             onBack = onBack,
                             modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+                entry<ProviderHubRoute> { route ->
+                    val onBack = rememberGuardedPopBackStack(navController, route)
+                    OpaqueAppSurfaces {
+                        com.nuvio.app.features.providerhub.ProviderHubScreen(
+                            providerKey = route.providerKey,
+                            pageKey = route.pageKey,
+                            onBack = onBack,
+                            onPosterClick = rememberOpenProviderTitle(navController, route.providerKey),
+                            onPosterLongClick = { meta -> openPosterActions(PosterActionTarget(preview = meta)) },
+                            onOpenPage = { page -> navController.navigate(ProviderHubRoute(route.providerKey, page)) },
+                            onOpenRow = { rowId, page -> navController.navigate(ProviderRowRoute(route.providerKey, rowId, page)) },
+                            onOpenCategories = { navController.navigate(ProviderCategoriesRoute(route.providerKey)) },
+                            onOpenBrowse = { media -> navController.navigate(ProviderBrowseRoute(route.providerKey, media)) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+                entry<ProviderRowRoute> { route ->
+                    val onBack = rememberGuardedPopBackStack(navController, route)
+                    OpaqueAppSurfaces {
+                        com.nuvio.app.features.providerhub.ProviderRowScreen(
+                            providerKey = route.providerKey,
+                            rowId = route.rowId,
+                            pageKey = route.pageKey,
+                            onBack = onBack,
+                            onPosterClick = rememberOpenProviderTitle(navController, route.providerKey),
+                            onPosterLongClick = { meta -> openPosterActions(PosterActionTarget(preview = meta)) },
+                        )
+                    }
+                }
+                entry<ProviderBrowseRoute> { route ->
+                    val onBack = rememberGuardedPopBackStack(navController, route)
+                    OpaqueAppSurfaces {
+                        com.nuvio.app.features.providerhub.ProviderBrowseScreen(
+                            providerKey = route.providerKey,
+                            media = route.media,
+                            onBack = onBack,
+                            onPosterClick = rememberOpenProviderTitle(navController, route.providerKey),
+                            onPosterLongClick = { meta -> openPosterActions(PosterActionTarget(preview = meta)) },
+                        )
+                    }
+                }
+                entry<ProviderCategoriesRoute> { route ->
+                    val onBack = rememberGuardedPopBackStack(navController, route)
+                    OpaqueAppSurfaces {
+                        com.nuvio.app.features.providerhub.ProviderCategoriesScreen(
+                            providerKey = route.providerKey,
+                            onBack = onBack,
+                            onOpenRow = { rowId -> navController.navigate(ProviderRowRoute(route.providerKey, rowId)) },
+                            onOpenBrowse = { media -> navController.navigate(ProviderBrowseRoute(route.providerKey, media)) },
+                            onOpenPage = { page -> navController.navigate(ProviderHubRoute(route.providerKey, page)) },
                         )
                     }
                 }
@@ -2534,6 +2589,8 @@ internal fun MainAppContent(
                                     stringResource(Res.string.hero_mark_watched)
                                 },
                                 onSelected = {
+                                    // On a Smart Home row the title also leaves the page at once, and Undo can bring it back.
+                                    if (!isWatched) com.nuvio.app.features.home.HomeEngineHost.markedWatched(preview.id)
                                     coroutineScope.launch {
                                         WatchingActions.togglePosterWatched(preview)
                                     }
@@ -2555,9 +2612,11 @@ internal fun MainAppContent(
                                         id = preview.id,
                                         value = !isNotInterested,
                                     )
+                                    com.nuvio.app.features.home.HomeEngineHost.notInterested(preview.id, !isNotInterested)
                                 },
                             ),
-                        ) + com.nuvio.app.features.recommendations.reactionActions(ProfileRepository.activeProfileId, preview.type, preview.id),
+                        ) + com.nuvio.app.features.recommendations.reactionActions(ProfileRepository.activeProfileId, preview.type, preview.id) +
+                            com.nuvio.app.features.home.HomeEngineHost.overlayActions(preview.id),
                         backdrop = posterOverlayBackdrop,
                         onDismissed = {
                             selectedPosterActionTarget = null
@@ -2812,7 +2871,8 @@ internal fun MainAppContent(
 
 private fun AppRoute?.drawsUnderVerticalBar(selectedTab: AppScreenTab): Boolean =
     when (this) {
-        is DetailRoute, is StreamRoute, is PlayerRoute, is ExploreCollectionRoute -> true
+        is DetailRoute, is StreamRoute, is PlayerRoute, is ExploreCollectionRoute,
+        is ProviderHubRoute, is ProviderRowRoute, is ProviderBrowseRoute, is ProviderCategoriesRoute -> true
         is TabsRoute -> selectedTab == AppScreenTab.Home || selectedTab == AppScreenTab.Library
         else -> false
     }

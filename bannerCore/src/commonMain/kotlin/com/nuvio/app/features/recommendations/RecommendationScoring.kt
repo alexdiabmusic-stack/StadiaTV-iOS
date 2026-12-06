@@ -21,6 +21,9 @@ fun titleKey(tv: Boolean, tmdbId: Int): String = (if (tv) "tv:" else "movie:") +
 
 data class Person(val id: Int, val name: String, val order: Int = 0)
 
+/** One episode of a series as TMDB reports it (last or next to air). */
+data class AiredEpisode(val airDate: String?, val season: Int, val episode: Int, val name: String? = null)
+
 /** What the recommendations know about a title. Lists come back with genres and scores only; details add the rest. */
 data class TitleMeta(
     val tmdbId: Int,
@@ -40,6 +43,20 @@ data class TitleMeta(
     val voteCount: Int = 0,
     val popularity: Double = 0.0,
     val preview: MetaPreview? = null,
+    /** Film runtime or typical episode runtime, minutes (full details only). */
+    val runtime: Int? = null,
+    /** TMDB status ("Ended", "Returning Series", "Released"...), full details only. */
+    val status: String? = null,
+    val seasons: Int? = null,
+    val episodes: Int? = null,
+    val originCountries: List<String> = emptyList(),
+    /** TMDB series type ("Miniseries", "Scripted"...). */
+    val seriesType: String? = null,
+    /** Production company ids. */
+    val companies: List<Int> = emptyList(),
+    /** The latest aired episode of a series: air date, season, episode. */
+    val lastEpisode: AiredEpisode? = null,
+    val nextEpisode: AiredEpisode? = null,
 ) {
     val key: String get() = titleKey(tv, tmdbId)
     val year: Int? get() = releaseDate?.take(4)?.toIntOrNull()

@@ -40,6 +40,8 @@ data class DetailRoute(
     override val title: String? = null,
     val initialSeasonNumber: Int? = null,
     val initialEpisodeNumber: Int? = null,
+    /** Set when the title was opened inside a streaming hub: the page is then drawn in that service's style. */
+    val providerKey: String? = null,
 ) : AppRoute
 
 @Serializable
@@ -76,6 +78,34 @@ data class ExploreCollectionRoute(val collectionId: String) : AppRoute {
 /** Every Explore collection, by family. */
 @Serializable
 data class ExploreBrowserRoute(val placeholder: String = "") : AppRoute {
+    override val title: String
+        get() = ""
+}
+
+/** A streaming service's hub (features/providerhub): its home, or one of its pages ("movies", "brand:pixar"). It draws its own header. */
+@Serializable
+data class ProviderHubRoute(val providerKey: String, val pageKey: String = "home") : AppRoute {
+    override val title: String
+        get() = ""
+}
+
+/** One hub row in full (See All). */
+@Serializable
+data class ProviderRowRoute(val providerKey: String, val rowId: String, val pageKey: String = "home") : AppRoute {
+    override val title: String
+        get() = ""
+}
+
+/** Every film or series on a service, with filters ([media] is "movie" or "tv"). */
+@Serializable
+data class ProviderBrowseRoute(val providerKey: String, val media: String = "movie") : AppRoute {
+    override val title: String
+        get() = ""
+}
+
+/** A service's categories directory. */
+@Serializable
+data class ProviderCategoriesRoute(val providerKey: String) : AppRoute {
     override val title: String
         get() = ""
 }

@@ -56,6 +56,8 @@ data class RecommendationState(
     val evidenceCount: Int = 0,
     /** True for the copy restored from the last successful build, until a fresh build replaces it. */
     val restored: Boolean = false,
+    /** What the build learned that the Home engine reuses (null for a restored copy). */
+    val homeSignals: HomeSignals? = null,
 )
 
 /** Everything the engine reads, already scoped to the active profile by the repositories that hold it. */
@@ -319,6 +321,7 @@ class RecommendationBuilder(
             val plan = PersonalRows.coordinate(fallback.map { RowPick(it, 0.0, null) }, listOf(forgotten), rowRules) { true }
             diag?.plan(plan, emptyList())
             return@coroutineScope state(inputs.profileId, false, plan, taste, watchedTmdbKeys, completedSeriesTmdbKeys, diag)
+                .copy(homeSignals = HomeSignals(history = history, excluded = excluded, builtAtMs = nowMs))
         }
 
         // 3. Candidates.
@@ -381,7 +384,8 @@ class RecommendationBuilder(
         }
         val creatorNames = history.flatMap { it.second.creators }.associate { it.id to it.name }
         val directedOlder = ArrayList<TitleMeta>()
-        creatorCredits.awaitAll().forEach { (id, c) ->
+        val creatorResults = creatorCredits.awaitAll()
+        creatorResults.forEach { (id, c) ->
             c?.directed?.forEach { m ->
                 val withCreator = m.copy(creators = listOf(Person(id, creatorNames[id] ?: "")))
                 add(withCreator, CandidateSource.Creator)
@@ -441,7 +445,15 @@ class RecommendationBuilder(
         diag?.rows(rows)
         diag?.plan(plan, toCheck.filter { availability[it.key] != true }.map { it.name })
 
-        state(inputs.profileId, true, plan, taste, watchedTmdbKeys, completedSeriesTmdbKeys, diag, watchedHistory.size)
+        val signals = HomeSignals(
+            history = history,
+            seedRecommendations = seeds.mapNotNull { seed -> detailsByKey[seed.meta.key]?.let { seed.meta to it.recommendations } },
+            creatorWork = creatorResults.mapNotNull { (id, c) -> c?.let { id to ((creatorNames[id] ?: "") to it.directed) } }.toMap(),
+            pool = firstPass.take(240).map { it.meta to it.relevance },
+            excluded = excluded,
+            builtAtMs = nowMs,
+        )
+        state(inputs.profileId, true, plan, taste, watchedTmdbKeys, completedSeriesTmdbKeys, diag, watchedHistory.size).copy(homeSignals = signals)
     }
 
     private fun state(
@@ -550,6 +562,11 @@ class RecommendationCoordinator(
     /** Where the last successful result of each profile is kept; none means nothing is kept. */
     var store: PlaybackStateStore? = null
     var diagnosticsEnabled: Boolean = false
+    /**
+     * Set by a host whose Home builds on [RecommendationState.homeSignals]. A copy restored from the device carries none, so with
+     * this on an unchanged, still-valid cache is rebuilt once in the background (the restored copy stays on screen meanwhile).
+     */
+    var wantsHomeSignals: Boolean = false
 
     private class Cached(val fingerprint: Long, val builtAtMs: Long, val state: RecommendationState)
 
@@ -611,7 +628,8 @@ class RecommendationCoordinator(
                 log("profile $profileId: ${if (cached != null) "showing cached results" else "nothing cached yet"}")
             }
             val now = clock()
-            val decision = if (force) RefreshDecision.REFRESH else RecommendationRefreshPolicy.decide(
+            val missingSignals = wantsHomeSignals && cached != null && cached.state.homeSignals == null
+            val decision = if (force || missingSignals) RefreshDecision.REFRESH else RecommendationRefreshPolicy.decide(
                 previous = cached?.fingerprint, current = fingerprint, lastRefreshMs = cached?.builtAtMs, nowMs = now,
                 minIntervalMs = minRefreshIntervalMs, cacheMaxAgeMs = maxAgeMs,
             )
@@ -644,6 +662,7 @@ class RecommendationCoordinator(
                 log(
                     when {
                         cached == null -> "profile $profileId: first build"
+                        missingSignals && cached.fingerprint == fingerprint -> "profile $profileId: restored copy has no Home signals; rebuilding"
                         cached.fingerprint != fingerprint -> "profile $profileId: history, watchlist, ratings or feedback changed; rebuilding"
                         else -> "profile $profileId: cache expired; rebuilding"
                     },
@@ -710,6 +729,11 @@ object RecommendationEngine {
      * Connects the engine to a metadata provider, and to the place the last successful result of each profile is kept. Safe to
      * call repeatedly; the first provider stays until replaced.
      */
+    /** See [RecommendationCoordinator.wantsHomeSignals]; the iOS app's Home engine turns it on. */
+    var wantsHomeSignals: Boolean
+        get() = coordinator.wantsHomeSignals
+        set(value) { coordinator.wantsHomeSignals = value }
+
     fun install(provider: RecommendationData, diagnostics: Boolean = false, store: PlaybackStateStore? = null) {
         coordinator.data = provider
         coordinator.diagnosticsEnabled = diagnostics

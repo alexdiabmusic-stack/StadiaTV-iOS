@@ -79,6 +79,8 @@ fun <T> NuvioShelfSection(
     state: LazyListState = rememberLazyListState(),
     /** Called when the row is scrolled to within a few titles of its end, and again as more arrive: an endless row loads more here. */
     onEndReached: (() -> Unit)? = null,
+    /** Shown at the end of the header, after See All (Home's row menu). */
+    headerAction: (@Composable () -> Unit)? = null,
     itemContent: @Composable (T) -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
@@ -102,6 +104,7 @@ fun <T> NuvioShelfSection(
                 modifier = Modifier.padding(horizontal = headerHorizontalPadding),
                 onViewAllClick = onViewAllClick,
                 viewAllPillSize = viewAllPillSize,
+                action = headerAction,
             )
         }
         LazyRow(
@@ -289,6 +292,7 @@ private fun NuvioShelfSectionHeader(
     modifier: Modifier = Modifier,
     onViewAllClick: (() -> Unit)? = null,
     viewAllPillSize: NuvioViewAllPillSize = NuvioViewAllPillSize.Default,
+    action: (@Composable () -> Unit)? = null,
 ) {
     val tokens = MaterialTheme.nuvio
     val showAccent = rememberShowCatalogAccentEnabled()
@@ -315,11 +319,14 @@ private fun NuvioShelfSectionHeader(
             } else {
                 Modifier
             }
-            NuvioViewAllPill(
-                onClick = onViewAllClick,
-                size = viewAllPillSize,
-                modifier = viewAllPlaceholderModifier,
-            )
+            if (onViewAllClick != null || action == null) {
+                NuvioViewAllPill(
+                    onClick = onViewAllClick,
+                    size = viewAllPillSize,
+                    modifier = viewAllPlaceholderModifier,
+                )
+            }
+            action?.invoke()
         }
         if (showAccent) {
             Box(

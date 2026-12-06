@@ -53,7 +53,9 @@ class SampleSelectionTest {
         ).jsonObject
         val trimmed = TmdbRecommendationData.trimDetails(raw, tv = false)
         assertEquals(603, trimmed["id"]!!.toString().toInt())
-        assertFalse("production_companies" in trimmed, "heavy fields are dropped")
+        // Companies are kept for the Home engine (favourite studios), trimmed to id and name.
+        val companies = trimmed["production_companies"]!!.jsonArray
+        assertEquals(setOf("id", "name"), companies[0].jsonObject.keys)
         assertFalse("overview" in trimmed)
         assertTrue("belongs_to_collection" in trimmed && "keywords" in trimmed && "genres" in trimmed)
         val cast = trimmed["credits"]!!.jsonObject["cast"]!!.jsonArray

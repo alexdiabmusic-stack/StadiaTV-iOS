@@ -221,6 +221,9 @@ internal fun LazyListScope.homescreenSettingsContent(
         }
     }
     item {
+        SmartHomeSettingsSection(isTablet = isTablet)
+    }
+    item {
         val catalogOnlyItems = items.filter { !it.isCollection }
         if (heroEnabled && catalogOnlyItems.isNotEmpty()) {
             val settingsUiState by remember {

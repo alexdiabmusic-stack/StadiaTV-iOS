@@ -148,8 +148,9 @@ object FolderDetailRepository {
                     val type = if (mediaType == TmdbCollectionMediaType.TV) "series" else "movie"
                     add(
                         FolderTab(
-                            label = source.title?.takeIf { it.isNotBlank() } ?: "TMDB",
-                            typeLabel = "TMDB",
+                            // Named by what it holds, never by where the data comes from.
+                            label = source.title?.takeIf { it.isNotBlank() } ?: localizedMediaTypeLabel(type),
+                            typeLabel = localizedMediaTypeLabel(type),
                             source = source,
                             sourceKey = source.catalogRouteKey(),
                             type = type,

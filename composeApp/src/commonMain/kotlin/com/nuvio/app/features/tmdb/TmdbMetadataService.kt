@@ -897,7 +897,7 @@ object TmdbMetadataService {
         MetaDetails(
             id = id,
             type = type,
-            name = enrichment.localizedTitle ?: "TMDB $tmdbId",
+            name = enrichment.localizedTitle ?: "Untitled",
             poster = enrichment.poster,
             background = enrichment.backdrop,
             logo = enrichment.logo,

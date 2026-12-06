@@ -35,6 +35,8 @@ internal fun LibraryItem.toEvidence() = SavedEvidence(type = type, id = id, name
 
 /** Connects the shared engine to this app's metadata provider and debug setting (idempotent). */
 internal fun installRecommendationEngine() {
+    // Smart Home builds on the recommendation engine's signals, which a copy restored from the device lacks.
+    RecommendationEngine.wantsHomeSignals = com.nuvio.app.features.home.HomeEngineHost.enabled.value
     if (TmdbRecommendationData.diskCache == null) {
         // Trimmed title details are kept between launches, so a rebuild only asks TMDB about titles it hasn't seen.
         TmdbRecommendationData.diskCache = object : TmdbRecommendationData.DiskCache {

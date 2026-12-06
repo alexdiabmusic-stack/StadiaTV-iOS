@@ -62,7 +62,8 @@ object TmdbRecommendationData : RecommendationData {
             val saved = runCatching { diskJson.parseToJsonElement(text) as? JsonObject }.getOrNull()
             val at = (saved?.get("at") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull()
             val body = saved?.get("o") as? JsonObject
-            if (body != null && at != null && now - at < DETAILS_MAX_AGE_MS) return body
+            // Copies saved before the Home engine lack runtime, status, seasons and companies: fetched again once.
+            if (body != null && at != null && now - at < DETAILS_MAX_AGE_MS && body.containsKey(DETAILS_VERSION_KEY)) return body
         }
         val fresh = ExploreTmdb.get(
             if (tv) "tv/$tmdbId" else "movie/$tmdbId",
@@ -92,19 +93,38 @@ object TmdbRecommendationData : RecommendationData {
             .filter { it["job"]?.let { j -> (j as? kotlinx.serialization.json.JsonPrimitive)?.content } == "Director" }
             .map { c -> JsonObject(c.filterKeys { it == "id" || it == "name" || it == "job" }) }
         val keep = o.filterKeys {
-            it in LIST_KEYS || it == "genres" || it == "belongs_to_collection" || it == "keywords" || it == "created_by" || it == "adult"
+            it in LIST_KEYS || it == "genres" || it == "belongs_to_collection" || it == "keywords" || it == "created_by" || it == "adult" ||
+                it in DETAIL_KEYS
         }
         val createdBy = (o["created_by"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
             .map { c -> JsonObject(c.filterKeys { it == "id" || it == "name" }) }
+        val companies = (o["production_companies"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.take(6)
+            .map { c -> JsonObject(c.filterKeys { it == "id" || it == "name" }) }
+        fun episode(name: String) = (o[name] as? JsonObject)?.let { e ->
+            JsonObject(e.filterKeys { it == "air_date" || it == "season_number" || it == "episode_number" || it == "name" })
+        }
         return JsonObject(
-            keep + mapOf(
+            keep + mapOfNotNull(
                 "credits" to JsonObject(mapOf("cast" to JsonArray(cast), "crew" to JsonArray(crew))),
                 "created_by" to JsonArray(createdBy),
+                "production_companies" to JsonArray(companies),
                 "recommendations" to trimList("recommendations"),
                 "similar" to trimList("similar"),
+                "last_episode_to_air" to episode("last_episode_to_air"),
+                "next_episode_to_air" to episode("next_episode_to_air"),
+                DETAILS_VERSION_KEY to kotlinx.serialization.json.JsonPrimitive(2),
             ),
         )
     }
+
+    private fun mapOfNotNull(vararg pairs: Pair<String, kotlinx.serialization.json.JsonElement?>): Map<String, kotlinx.serialization.json.JsonElement> =
+        pairs.mapNotNull { (k, v) -> v?.let { k to it } }.toMap()
+
+    /** Marks a saved copy that carries the fields the Home engine reads. */
+    private const val DETAILS_VERSION_KEY = "_v2"
+    private val DETAIL_KEYS = setOf(
+        "runtime", "episode_run_time", "status", "number_of_seasons", "number_of_episodes", "origin_country", "type",
+    )
 
     override suspend fun details(tv: Boolean, tmdbId: Int): TitleDetails? {
         val o = detailsObject(tv, tmdbId) ?: return null
@@ -181,11 +201,27 @@ object TmdbRecommendationData : RecommendationData {
                 .filter { it.str("job") == "Director" }
                 .mapNotNull { c -> c.int("id")?.let { Person(it, c.str("name") ?: "") } }
         }
+        fun episode(name: String) = (this[name] as? JsonObject)?.let { e ->
+            val s = e.int("season_number") ?: return@let null
+            val n = e.int("episode_number") ?: return@let null
+            AiredEpisode(e.str("air_date"), s, n, e.str("name"))
+        }
+        val runtime = int("runtime")?.takeIf { it > 0 }
+            ?: (this["episode_run_time"] as? JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() }?.firstOrNull { it > 0 }
         return base.copy(
             keywords = keywords,
             cast = cast,
             creators = creators,
             collectionId = (this["belongs_to_collection"] as? JsonObject)?.int("id"),
+            runtime = runtime,
+            status = str("status"),
+            seasons = int("number_of_seasons"),
+            episodes = int("number_of_episodes"),
+            originCountries = (this["origin_country"] as? JsonArray).orEmpty().mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content },
+            seriesType = str("type"),
+            companies = (this["production_companies"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.int("id") },
+            lastEpisode = episode("last_episode_to_air"),
+            nextEpisode = episode("next_episode_to_air"),
         )
     }
 }

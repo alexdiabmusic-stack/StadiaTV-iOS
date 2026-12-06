@@ -205,6 +205,10 @@ fun MetaDetailsScreen(
     onPlayExternally: ((type: String, videoId: String, parentMetaId: String, parentMetaType: String, title: String, logo: String?, poster: String?, background: String?, seasonNumber: Int?, episodeNumber: Int?, episodeTitle: String?, episodeThumbnail: String?, pauseDescription: String?, resumePositionMs: Long?) -> Unit)? = null,
     onPlayFromStart: ((type: String, videoId: String, parentMetaId: String, parentMetaType: String, title: String, logo: String?, poster: String?, background: String?, seasonNumber: Int?, episodeNumber: Int?, episodeTitle: String?, episodeThumbnail: String?, pauseDescription: String?, resumePositionMs: Long?) -> Unit)? = null,
     onOpenMeta: ((MetaPreview) -> Unit)? = null,
+    /** The streaming hub the title was opened from; the phone layout is then that service's own title page. */
+    providerKey: String? = null,
+    /** Opens a related title in the same service's style. */
+    onOpenProviderTitle: ((MetaPreview) -> Unit)? = null,
     onOpenMoreLikeThis: ((MetaDetails) -> Unit)? = null,
     onCastClick: ((MetaPerson, String?) -> Unit)? = null,
     onCompanyClick: ((MetaCompany, String) -> Unit)? = null,
@@ -212,6 +216,7 @@ fun MetaDetailsScreen(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     modifier: Modifier = Modifier,
 ) {
+    val hubProvider = remember(providerKey) { providerKey?.let { com.nuvio.app.features.providerhub.StreamingProviders.of(it) } }
     val playbackAvailability = rememberPlaybackAvailability()
     val shuffleProfile by remember {
         EpisodeShuffleRepository.ensureLoaded()
@@ -1227,6 +1232,83 @@ fun MetaDetailsScreen(
 
                     val cinematicGlassEnabled = backgroundMode == MetaScreenBackgroundMode.Cinematic
                     Box(modifier = Modifier.fillMaxSize()) {
+                        if (hubProvider != null) {
+                            // Opened inside a streaming hub: the service's own title page, driven by the same actions.
+                            val isSeriesLike = meta.type == "series" || hasEpisodes
+                            val heroEntry = if (isSeriesLike && seriesAction != null) {
+                                watchProgressUiState.progressForVideo(
+                                    videoId = seriesStreamVideoId ?: seriesAction.videoId,
+                                    parentMetaId = meta.id,
+                                    seasonNumber = seriesAction.seasonNumber,
+                                    episodeNumber = seriesAction.episodeNumber,
+                                )
+                            } else {
+                                movieProgress
+                            }?.takeUnless { it.isEffectivelyCompleted }?.takeIf { it.lastPositionMs > 0L }
+                            val providerEpisodeProgress: (MetaVideo) -> Float? = { video ->
+                                val videoId = video.id.takeIf { it.isNotBlank() }
+                                    ?: buildPlaybackVideoId(parentMetaId = meta.id, seasonNumber = video.season, episodeNumber = video.episode, fallbackVideoId = video.id)
+                                val entry = watchProgressUiState.progressForVideo(
+                                    videoId = videoId,
+                                    parentMetaId = meta.id,
+                                    seasonNumber = video.season,
+                                    episodeNumber = video.episode,
+                                )
+                                when {
+                                    entry != null -> com.nuvio.app.features.providerhub.progressFraction(entry)
+                                    isEpisodeWatchedForActions(meta = meta, episode = video, watchedKeys = watchedUiState.watchedKeys, progressByVideoId = progressByVideoId) -> 1f
+                                    else -> null
+                                }
+                            }
+                            val providerEpisodeDownload: ((MetaVideo) -> Unit)? =
+                                if (showDownloadButton && downloadHandler != null && !TvDevice.isTelevision) {
+                                    { video ->
+                                        val videoId = video.id.takeIf { it.isNotBlank() }
+                                            ?: buildPlaybackVideoId(parentMetaId = meta.id, seasonNumber = video.season, episodeNumber = video.episode, fallbackVideoId = video.id)
+                                        stopHeroTrailerForNavigation()
+                                        downloadHandler(
+                                            meta.type, videoId, meta.id, meta.type, meta.name, meta.logo, meta.poster, meta.background,
+                                            video.season, video.episode, video.title, video.thumbnail, video.overview, null,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                }
+                            com.nuvio.app.features.providerhub.ProviderTitlePage(
+                                provider = hubProvider,
+                                state = com.nuvio.app.features.providerhub.ProviderTitleState(
+                                    meta = meta,
+                                    routeId = id,
+                                    playLabel = playButtonLabel,
+                                    playEnabled = isPrimaryPlayEnabled,
+                                    heroProgress = heroEntry?.let { com.nuvio.app.features.providerhub.progressFraction(it) },
+                                    heroRemainingMs = heroEntry?.takeIf { it.durationMs > it.lastPositionMs }?.let { it.durationMs - it.lastPositionMs },
+                                    actionVideo = seriesActionVideo.takeIf { isSeriesLike && seriesAction != null },
+                                    isSaved = isSaved,
+                                    isWatched = isWatched,
+                                ),
+                                actions = com.nuvio.app.features.providerhub.ProviderTitleActions(
+                                    onBack = onBackFromDetails,
+                                    onPlay = onPrimaryPlayClick,
+                                    onPlayLongClick = onPrimaryPlayLongClick.takeIf { showManualPlayOption },
+                                    onPlayFromStart = onPlayFromStartClick,
+                                    onDownload = onDownloadClick,
+                                    onToggleSaved = { toggleSaved() },
+                                    onSaveLongClick = { openLibraryListPicker() },
+                                    onToggleWatched = { toggleWatched() },
+                                    onEpisodePlay = onEpisodePlayClick,
+                                    onEpisodeLongPress = { video ->
+                                        selectedEpisodeZoomAnchor = null
+                                        selectedEpisodeForActions = video
+                                    },
+                                    onEpisodeDownload = providerEpisodeDownload,
+                                    episodeProgress = providerEpisodeProgress,
+                                    onOpenTitle = onOpenProviderTitle ?: onOpenMeta ?: {},
+                                    onCastClick = onCastClick?.let { handler -> { person: MetaPerson -> handler(person, null) } },
+                                    onTrailer = resolveTrailer,
+                                ),
+                            )
+                        } else {
                         Box(
                             Modifier
                                 .fillMaxSize()
@@ -1539,6 +1621,7 @@ fun MetaDetailsScreen(
                             onToggleSaved = toggleSaved,
                             glassBackdrop = cinematicContentBackdrop.takeIf { cinematicGlassEnabled && it.isReady },
                         )
+                        }
 
                         selectedEpisodeForActions
                             ?.takeIf { selectedEpisodeZoomAnchor == null }
@@ -2716,7 +2799,7 @@ private fun ConfiguredMetaSections(
             MetaScreenSectionKey.MORE_LIKE_THIS -> {
                 if (hasMoreLikeThisSection) {
                     val sourceLabel = when (meta.moreLikeThisSource) {
-                        MoreLikeThisSource.TMDB -> stringResource(Res.string.detail_more_like_this_powered_by_tmdb)
+                        MoreLikeThisSource.TMDB -> null // No TMDB credit on screen (it is credited in Settings)
                         MoreLikeThisSource.TRAKT -> stringResource(Res.string.detail_more_like_this_powered_by_trakt)
                         MoreLikeThisSource.SIMKL -> stringResource(Res.string.detail_more_like_this_powered_by_simkl)
                         null -> null

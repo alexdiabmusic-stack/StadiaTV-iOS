@@ -1620,8 +1620,14 @@ private struct DetailDestinationView: View {
         false
     }
 
+    /** The streaming hubs draw their own header (filled once scrolled); a fade over it only dims the title. */
+    private var drawsOwnHeader: Bool {
+        wrapper.route is ProviderHubRoute || wrapper.route is ProviderRowRoute
+            || wrapper.route is ProviderBrowseRoute || wrapper.route is ProviderCategoriesRoute
+    }
+
     private var showsReadabilityFade: Bool {
-        !wrapper.route.hidesNavigationBar && !usesComposeNavigationHeader
+        !wrapper.route.hidesNavigationBar && !usesComposeNavigationHeader && !drawsOwnHeader
     }
 
     private var content: some View {

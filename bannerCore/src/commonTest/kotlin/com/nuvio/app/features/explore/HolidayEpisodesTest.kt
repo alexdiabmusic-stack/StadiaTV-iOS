@@ -14,7 +14,7 @@ class HolidayEpisodesTest {
 
     @Test
     fun verifiedCatalogsAreLoaded() {
-        assertEquals(107, christmas.size)
+        assertEquals(192, christmas.size)
         assertEquals(102, halloween.size)
     }
 

@@ -177,14 +177,17 @@ fun ExploreCollectionsRail(
     onCollectionClick: (ExploreCollection) -> Unit,
     onSeeAll: () -> Unit,
     modifier: Modifier = Modifier,
+    title: String = "Explore Collections",
+    headerAction: (@Composable () -> Unit)? = null,
 ) {
     if (collections.isEmpty()) return
     BoxWithConstraints(modifier.fillMaxWidth()) {
         // Wide cards: about one and a half across a phone, more on wider screens.
         val cardWidth = (maxWidth * 0.62f).coerceIn(220.dp, 340.dp)
         NuvioShelfSection(
-            title = "Explore Collections",
+            title = title,
             entries = collections,
+            headerAction = headerAction,
             headerHorizontalPadding = sectionPadding,
             rowContentPadding = PaddingValues(horizontal = sectionPadding),
             itemSpacing = 12.dp,

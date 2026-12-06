@@ -44,25 +44,27 @@ internal typealias ContentPlayAction = (
     resumePositionMs: Long?,
 ) -> Unit
 
+/** A "tmdb:<id>" preview id as its IMDb id where TMDB knows one, so watch progress and library state line up. */
+private suspend fun resolvePreviewId(preview: MetaPreview): String {
+    if (!preview.id.startsWith("tmdb:")) return preview.id
+    val tmdbId = preview.id.removePrefix("tmdb:").toIntOrNull() ?: return preview.id
+    return TmdbService.tmdbToImdb(tmdbId = tmdbId, mediaType = preview.type) ?: preview.id
+}
+
 @Composable
 internal fun rememberOpenMeta(navController: NuvioNavigator): (MetaPreview) -> Unit {
     val scope = rememberCoroutineScope()
     return { preview ->
-        scope.launch {
-            val resolvedId = if (preview.id.startsWith("tmdb:")) {
-                val tmdbId = preview.id.removePrefix("tmdb:").toIntOrNull()
-                val resolved = tmdbId?.let {
-                    TmdbService.tmdbToImdb(
-                        tmdbId = it,
-                        mediaType = preview.type,
-                    )
-                } ?: preview.id
-                resolved
-            } else {
-                preview.id
-            }
-            navController.openPreview(preview.copy(id = resolvedId))
-        }
+        scope.launch { navController.openPreview(preview.copy(id = resolvePreviewId(preview))) }
+    }
+}
+
+/** Opens a title from a streaming hub in that service's style, with its id resolved like [rememberOpenMeta]. */
+@Composable
+internal fun rememberOpenProviderTitle(navController: NuvioNavigator, providerKey: String): (MetaPreview) -> Unit {
+    val scope = rememberCoroutineScope()
+    return { preview ->
+        scope.launch { navController.openProviderTitle(preview.copy(id = resolvePreviewId(preview)), providerKey) }
     }
 }
 
@@ -81,6 +83,7 @@ internal fun DetailsDestination(
 ) {
     val onBack = rememberGuardedPopBackStack(navController, route)
     val onOpenMeta = rememberOpenMeta(navController)
+    val onOpenProviderTitle = route.providerKey?.let { key -> rememberOpenProviderTitle(navController, key) }
     val moreLikeThisTitle = stringResource(Res.string.details_more_like_this)
     val directorRole = stringResource(Res.string.person_role_director)
     val writerRole = stringResource(Res.string.person_role_writer)
@@ -97,6 +100,8 @@ internal fun DetailsDestination(
         onPlayExternally = onPlayExternally,
         onPlayFromStart = onPlayFromStart,
         onOpenMeta = onOpenMeta,
+        providerKey = route.providerKey,
+        onOpenProviderTitle = onOpenProviderTitle,
         onOpenMoreLikeThis = { meta ->
             val source = meta.moreLikeThisSource
             if (source != null) {

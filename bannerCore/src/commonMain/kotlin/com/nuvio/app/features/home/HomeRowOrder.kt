@@ -67,6 +67,9 @@ object HomeRowIds {
     const val TOP10_SHOWS = "top10:shows"
     const val RECOMMENDED = "recommended"
     const val EXPLORE = "explore"
+
+    /** The row of streaming-service icons (Netflix, Disney+...), each opening that service's hub. */
+    const val STREAMING = "streaming"
     const val COMING_TO_DIGITAL = "coming"
 
     fun curated(key: String) = "curated:$key"

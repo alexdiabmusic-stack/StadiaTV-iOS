@@ -163,11 +163,13 @@ fun HomeScreen(
     onContinueWatchingLongPress: ((ContinueWatchingItem) -> Unit)? = null,
     onExploreCollectionClick: ((String) -> Unit)? = null,
     onExploreBrowseClick: (() -> Unit)? = null,
+    onStreamingServiceClick: ((String) -> Unit)? = null,
     continueWatchingDisintegrationRequest: DisintegrationRequest<String>? = null,
     onFolderClick: ((collectionId: String, folderId: String) -> Unit)? = null,
     onFirstCatalogRendered: (() -> Unit)? = null,
 ) {
     LaunchedEffect(Unit) {
+        HomeEngineTiming.screenShown()
         AddonRepository.initialize()
         CollectionRepository.initialize()
         ContinueWatchingPreferencesRepository.ensureLoaded()
@@ -707,6 +709,40 @@ fun HomeScreen(
         )
     }
     val hasContinueWatchingRows = continueWatchingItems.isNotEmpty() || upcomingItems.isNotEmpty()
+
+    // The intelligent Home engine (Settings > Homescreen > Smart Home). It plans and fills the rows below Explore Collections;
+    // the hero, Continue Watching, Top 10, Recommended For You and Explore Collections stay the app's own. Until it has a page
+    // for this profile, and with it switched off, Home keeps the previous rows.
+    val smartHomeEnabled by HomeEngineHost.enabled.collectAsStateWithLifecycle()
+    val engineState by HomeEngineHost.engine.state.collectAsStateWithLifecycle()
+    val engineAnchors = buildSet {
+        if (hasContinueWatchingRows) add(com.nuvio.app.features.homeengine.HomeAnchor.ContinueWatching)
+        if (trending.top10.size >= 3 || !trending.loadedOnce) add(com.nuvio.app.features.homeengine.HomeAnchor.Top10)
+        if (recommendations.items.size >= 6) add(com.nuvio.app.features.homeengine.HomeAnchor.RecommendedForYou)
+        if (exploreRail.isNotEmpty()) add(com.nuvio.app.features.homeengine.HomeAnchor.ExploreCollections)
+        add(com.nuvio.app.features.homeengine.HomeAnchor.NewOnDigital)
+    }
+    // Checked every minute: a new part of the day (or a row named for a time starting or ending) rebuilds the page while Home is
+    // open, so a page from last night never carries "Late Night Laughs" into the morning.
+    val engineMoment by androidx.compose.runtime.produceState(HomeEngineHost.momentKey(DigitalAvailability.region())) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000)
+            value = HomeEngineHost.momentKey(DigitalAvailability.region())
+        }
+    }
+    LaunchedEffect(smartHomeEnabled, activeProfileForRecs, recommendations.homeSignals?.builtAtMs, engineAnchors, engineMoment) {
+        if (!smartHomeEnabled) return@LaunchedEffect
+        val anchorIds = buildSet {
+            // The hero's titles count as shown, so the first engine row does not open with the title just featured above it.
+            homeUiState.heroItems.forEach { add(it.id) }
+            trending.top10.forEach { add(it.id) }
+            recommendations.items.forEach { add(it.id) }
+            continueWatchingItems.forEach { add(it.parentMetaId) }
+        }
+        HomeEngineHost.update(activeProfileForRecs, recommendations, engineAnchors, anchorIds, DigitalAvailability.region())
+    }
+    val engineActive = smartHomeEnabled && engineState.ready && engineState.profileId == activeProfileForRecs && engineState.rows.isNotEmpty()
+    if (engineActive) HomeEngineTiming.engineRows(engineState.rows.size, engineState.fromSnapshot, engineState.diagnostics?.totalMs)
 
     ScreenActivityEffect(activeProfileId, continueWatchingItems.isNotEmpty(), hasUserScrolledContinueWatching) { active ->
         if (!active) return@ScreenActivityEffect
@@ -1388,9 +1424,20 @@ fun HomeScreen(
                             }
                         }
 
+                        // Streaming Services: one icon per service, each opening that service's own hub.
+                        if (onStreamingServiceClick != null) {
+                            rows += HomeRow(HomeRowIds.STREAMING, "Streaming Services", "home_streaming_services", HOME_STREAMING_ROW_CONTENT_TYPE, anchor = 2) {
+                                com.nuvio.app.features.providerhub.StreamingServicesRow(
+                                    sectionPadding = homeSectionPadding,
+                                    onOpen = onStreamingServiceClick,
+                                    modifier = Modifier.padding(bottom = 12.dp),
+                                )
+                            }
+                        }
+
                         // Explore Collections: this profile's selection for the week, with See All for the rest.
                         if (exploreRail.isNotEmpty() && onExploreCollectionClick != null) {
-                            rows += HomeRow(HomeRowIds.EXPLORE, "Explore Collections", "home_explore_collections", HOME_EXPLORE_ROW_CONTENT_TYPE, anchor = 2) {
+                            rows += HomeRow(HomeRowIds.EXPLORE, "Explore Collections", "home_explore_collections", HOME_EXPLORE_ROW_CONTENT_TYPE, anchor = 3) {
                                 ExploreCollectionsRail(
                                     collections = exploreRail,
                                     sectionPadding = homeSectionPadding,
@@ -1401,6 +1448,29 @@ fun HomeScreen(
                             }
                         }
 
+                        if (engineActive) {
+                            // The engine's page: New on Digital, then the rows it chose for this profile, in its order.
+                            engineState.rows.forEach { engineRow ->
+                                val visible = if (hideWatchedRows) engineRow.copy(items = engineRow.items.filter { rowEligible(it.preview) }) else engineRow
+                                // Hiding watched titles can thin a row further; below its minimum it goes rather than showing a few.
+                                if (visible.items.size < minOf(engineRow.definition.minItems, engineRow.items.size).coerceAtLeast(1)) return@forEach
+                                rows += HomeRow(
+                                    engineRow.rowId, engineRow.title, "home_${engineRow.rowId}", "home_engine_${engineRow.definition.layout.name}",
+                                    relevance = 1.0 - rows.size * 0.01,
+                                ) {
+                                    HomeEngineRow(
+                                        row = visible,
+                                        sectionPadding = homeSectionPadding,
+                                        modifier = Modifier.padding(bottom = 12.dp),
+                                        isWatched = { WatchingState.isPosterWatched(rowWatchedKeys, it, rowFinishedSeries) },
+                                        onPosterClick = onPosterClick,
+                                        onPosterLongClick = onPosterLongClick,
+                                        onCollectionClick = onExploreCollectionClick,
+                                        onSeeAllCollections = onExploreBrowseClick,
+                                    )
+                                }
+                            }
+                        } else {
                         // Home's own lists, the same for everyone: New on Digital first, then trending, new and themed.
                         // Placeholders only while there is nothing yet to show: once the Top 10 or any row is in, later rows just join below.
                         if (!trending.loadedOnce && trending.top10.isEmpty() && trending.rows.isEmpty()) {
@@ -1419,6 +1489,7 @@ fun HomeScreen(
                             val items = endless.items(row.key, row.items).withoutWatched(hideWatchedRows, rowWatchedKeys, rowFinishedSeries)
                             if (items.size >= HOME_MIN_UNWATCHED_ROW) row.copy(items = items) else null
                         }
+                        HomeEngineTiming.oldRows(curatedRows.size)
                         curatedRows.forEachIndexed { rowIndex, row ->
                             rows += HomeRow(HomeRowIds.curated(row.key), row.title, "home_curated_${row.key}", HOME_CATALOG_ROW_CONTENT_TYPE, relevance = rowRelevance(row.items)) {
                                 NuvioShelfSection(
@@ -1508,6 +1579,8 @@ fun HomeScreen(
                             }
                         }
 
+                        }
+
                         keyedEnabledHomeItems.forEach { keyedSettingsItem ->
                             val settingsItem = keyedSettingsItem.value
                             if (settingsItem.isCollection) {
@@ -1553,7 +1626,10 @@ fun HomeScreen(
                         // The viewer's own arrangement always wins. Only with none, and with adaptive order switched on, are the rows below
                         // the anchors ranked by taste, and nothing moves while the viewer is scrolling.
                         val manualOrder = homeSettingsUiState.rowOrder
-                        val ordered = if (adaptiveOrderEnabled && manualOrder.isEmpty()) {
+                        val ordered = if (engineActive && manualOrder.isEmpty()) {
+                            // The engine already paced and ordered its rows; adaptive order would only undo that.
+                            rows
+                        } else if (adaptiveOrderEnabled && manualOrder.isEmpty()) {
                             val scrolling = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { homeListState.isScrollInProgress }
                             val ids = com.nuvio.app.features.personalization.AdaptiveHomeOrder.orderIds(
                                 rows = rows.map {
@@ -1691,6 +1767,7 @@ private const val HOME_UPCOMING_SECTION_KEY = "home_upcoming"
 
 private const val HOME_CATALOG_ROW_CONTENT_TYPE = "home_catalog_row"
 private const val HOME_EXPLORE_ROW_CONTENT_TYPE = "home_explore_row"
+private const val HOME_STREAMING_ROW_CONTENT_TYPE = "home_streaming_row"
 private const val HOME_PERSONAL_ROW_CONTENT_TYPE = "home_personal_row"
 
 /** A poster with one quiet line under it ("Saved 4 months ago", "With Emily Blunt"); the poster itself is untouched. */

@@ -34,7 +34,8 @@ object ExploreTmdb {
     val TALK_AND_NEWS = setOf(10767, 10763)
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
-    private val permits = Semaphore(6)
+    // TMDB allows about 40 requests a second; the streaming hubs check many titles at once, so a few more in flight.
+    private val permits = Semaphore(10)
     private val lock = Mutex()
     private val cache = LinkedHashMap<String, Pair<Long, JsonObject>>()
 

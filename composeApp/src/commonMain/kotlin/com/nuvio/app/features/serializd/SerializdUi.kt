@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.StarHalf
@@ -334,49 +335,51 @@ private val STOPPED = setOf(SerializdOperationStatus.FailedPermanent, SerializdO
 
 // ---------------------------------------------------------------------------------------------------- series details
 
-/** The Serializd block on a series' details page: its rating, and a way into the review sheet. Nothing is shown without an account. */
+/** True when the active profile has a Serializd account connected. */
 @Composable
-internal fun SerializdSeriesSection(
+internal fun rememberSerializdConnected(): Boolean {
+    val profileId = rememberSerializdProfileId()
+    val accounts by SerializdRuntime.manager.accountsFlow.collectAsStateWithLifecycle()
+    return accounts[profileId] != null
+}
+
+/**
+ * The quiet "Log on Serializd" line under a show's reactions: shown once the member has liked, loved or passed on the show, and
+ * only with a Serializd account connected. Shows only; films go to Letterboxd. Opens the rating and review sheet for the series.
+ */
+@Composable
+internal fun SerializdLogLink(
+    type: String,
     metaId: String,
     imdbId: String?,
     title: String,
     posterUrl: String?,
+    reacted: Boolean,
     modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
-    val manager = SerializdRuntime.manager
-    val profileId = rememberSerializdProfileId()
-    val accounts by manager.accountsFlow.collectAsStateWithLifecycle()
-    val account = accounts[profileId]?.username ?: return
-    val ops by manager.engine.operations.collectAsStateWithLifecycle()
-    val lists by manager.watchlistFlow.collectAsStateWithLifecycle()
-    var tmdb by remember(metaId) { mutableStateOf<Int?>(null) }
-    var sheet by remember { mutableStateOf(false) }
-    LaunchedEffect(metaId, imdbId) { tmdb = SerializdRuntime.showTmdbId(metaId, imdbId) }
-    val show = tmdb ?: return
-    val target = SerializdTarget(show)
-    val rating = remember(ops, show, account) { manager.engine.knownRating(account, target) }
-    var stars by remember(show, rating) { mutableStateOf(rating) }
-    val onWatchlist = lists[profileId]?.entries?.any { it.showTmdbId == show } == true
-    val watchedEpisodes = remember(ops, show, account) { manager.engine.watchedEpisodeCount(account, show) }
-
-    Column(
-        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.07f)).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text("Serializd", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-        Text(
-            buildString {
-                append(if (watchedEpisodes > 0) "$watchedEpisodes ${if (watchedEpisodes == 1) "episode" else "episodes"} marked watched" else "No episodes marked watched yet")
-                if (onWatchlist) append(" · on your watchlist")
-            },
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        SerializdStars(stars, onChange = { stars = it; manager.setRating(profileId, target, title, it) })
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = { sheet = true }) { Text("Rate or review") }
+    if (!SerializdEligibility.isSeriesType(type) || !rememberSerializdConnected()) return
+    // The sheet is shown from the page itself: an app-level host would sit under a pushed (native) title page.
+    var open by remember { mutableStateOf<SerializdSheetRequest?>(null) }
+    open?.let { SerializdTargetSheet(it, onDismiss = { open = null }) }
+    androidx.compose.animation.AnimatedVisibility(visible = reacted, modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { open = SerializdSheetRequest(metaId, imdbId, title, posterUrl) }
+                .padding(vertical = 6.dp, horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text("Log on Serializd", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = color)
+            Icon(
+                androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
-    if (sheet) SerializdTargetSheet(SerializdSheetRequest(metaId, imdbId, title, posterUrl), onDismiss = { sheet = false })
 }
 
 // ---------------------------------------------------------------------------------------------------- history and watchlist

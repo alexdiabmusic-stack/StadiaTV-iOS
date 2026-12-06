@@ -1417,20 +1417,28 @@ private fun DetailsBlock(ctx: TitleContext, modifier: Modifier) {
             Text("Details", style = rowTitleStyle(ctx.p), color = t.ink)
         }
         InfoGrid(ctx)
-        // These pages have no ⋯ menu: logging a film by hand is a quiet line at the end of its details.
+        // These pages have no ⋯ menu: logging a title by hand is a quiet line at the end of its details.
         com.nuvio.app.features.letterboxd.LetterboxdLogLink(
             type = ctx.meta.type, metaId = ctx.meta.id, imdbId = ctx.meta.imdbId, title = ctx.meta.name, posterUrl = ctx.meta.poster,
             reacted = true, loved = false, color = t.muted,
         )
+        com.nuvio.app.features.serializd.SerializdLogLink(
+            type = ctx.meta.type, metaId = ctx.meta.id, imdbId = ctx.meta.imdbId, title = ctx.meta.name, posterUrl = ctx.meta.poster,
+            reacted = true, color = t.muted,
+        )
     }
 }
 
-/** The quiet "Log on Letterboxd" line, once the film has a reaction on this page. */
+/** The quiet "Log on Letterboxd" (film) or "Log on Serializd" (show) line, once the title has a reaction on this page. */
 @Composable
 private fun LetterboxdAfterReaction(ctx: TitleContext, reaction: PreferenceReaction?) {
     com.nuvio.app.features.letterboxd.LetterboxdLogLink(
         type = ctx.meta.type, metaId = ctx.meta.id, imdbId = ctx.meta.imdbId, title = ctx.meta.name, posterUrl = ctx.meta.poster,
         reacted = reaction != null, loved = reaction == PreferenceReaction.LOVE, color = ctx.t.muted,
+    )
+    com.nuvio.app.features.serializd.SerializdLogLink(
+        type = ctx.meta.type, metaId = ctx.meta.id, imdbId = ctx.meta.imdbId, title = ctx.meta.name, posterUrl = ctx.meta.poster,
+        reacted = reaction != null, color = ctx.t.muted,
     )
 }
 

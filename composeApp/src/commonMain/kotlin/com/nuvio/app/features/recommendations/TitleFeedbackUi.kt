@@ -113,11 +113,15 @@ internal fun TitleFeedbackSection(
     Column(modifier = modifier.widthIn(max = 420.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         insight?.let { TitleInsightLine(it) }
         TitleFeedbackRow(profileId, type, id)
-        // Once the film has a reaction, a quiet way to log it on Letterboxd (with an account connected).
+        // Once the title has a reaction, a quiet way to log it: films on Letterboxd, shows on Serializd (with an account connected).
         com.nuvio.app.features.letterboxd.LetterboxdLogLink(
             type = type, metaId = id, imdbId = imdbId, title = name, posterUrl = posterUrl,
             reacted = reaction != null, loved = reaction == PreferenceReaction.LOVE,
             modifier = Modifier.padding(top = 0.dp),
+        )
+        com.nuvio.app.features.serializd.SerializdLogLink(
+            type = type, metaId = id, imdbId = imdbId, title = name, posterUrl = posterUrl,
+            reacted = reaction != null,
         )
     }
 }

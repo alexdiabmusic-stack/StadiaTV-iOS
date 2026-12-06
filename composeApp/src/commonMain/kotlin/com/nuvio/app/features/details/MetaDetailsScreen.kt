@@ -2652,6 +2652,8 @@ private fun ConfiguredMetaSections(
                 // "Log on Letterboxd" from the ⋯ menu opens its sheet here, over this page.
                 var letterboxdLog by remember { mutableStateOf<com.nuvio.app.features.letterboxd.LetterboxdLogTarget?>(null) }
                 letterboxdLog?.let { com.nuvio.app.features.letterboxd.LetterboxdLogSheet(it, onDismiss = { letterboxdLog = null }) }
+                var serializdLog by remember { mutableStateOf<com.nuvio.app.features.serializd.SerializdSheetRequest?>(null) }
+                serializdLog?.let { com.nuvio.app.features.serializd.SerializdTargetSheet(it, onDismiss = { serializdLog = null }) }
                 DetailActions(
                     playLabel = playButtonLabel,
                     playEnabled = isPrimaryPlayEnabled,
@@ -2684,6 +2686,15 @@ private fun ConfiguredMetaSections(
                                 },
                             )
                         } else null,
+                        if (com.nuvio.app.features.serializd.SerializdEligibility.isSeriesType(meta.type) && com.nuvio.app.features.serializd.rememberSerializdConnected()) {
+                            com.nuvio.app.features.details.components.DetailSecondaryAction(
+                                label = "Log on Serializd",
+                                icon = androidx.compose.material.icons.Icons.Default.Edit,
+                                onClick = {
+                                    serializdLog = com.nuvio.app.features.serializd.SerializdSheetRequest(meta.id, meta.imdbId, meta.name, meta.poster)
+                                },
+                            )
+                        } else null,
                     ),
                 )
                 // A release still to come (a new season or episode, a film's date): what it is, when, and a reminder for it.
@@ -2704,13 +2715,7 @@ private fun ConfiguredMetaSections(
                         isMdbListActive = isMdbListActive,
                         horizontalScrollPadding = horizontalScrollPadding,
                     )
-                    // Films are logged on Letterboxd from the reactions or the ⋯ menu, not from a card here.
-                    if (com.nuvio.app.features.serializd.SerializdEligibility.isSeriesType(meta.type)) {
-                        // Shows go to Serializd, never to Letterboxd; this draws nothing until a Serializd account is connected.
-                        com.nuvio.app.features.serializd.SerializdSeriesSection(
-                            metaId = meta.id, imdbId = meta.imdbId, title = meta.name, posterUrl = meta.poster,
-                        )
-                    }
+                    // Films (Letterboxd) and shows (Serializd) are logged from the reactions or the ⋯ menu, not from a card here.
                 }
             }
             MetaScreenSectionKey.PRODUCTION -> {

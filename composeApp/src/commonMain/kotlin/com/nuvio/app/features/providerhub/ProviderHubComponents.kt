@@ -405,7 +405,10 @@ internal fun HubHero(
         }
         HubHeroStyle.FullBleed -> {
             // A phone gets the tall portrait art; a wide screen (iPad) gets landscape art about half the screen tall.
-            val height = if (wide) minOf(screenWidth * 0.62f, screenHeight * 0.56f) + topInset else minOf(screenWidth * 1.42f, screenHeight * 0.74f) + topInset
+            // The total (header included) is capped so the first row and the synopsis stay above the tab bar on short
+            // screens (iPhone Duo cover and inner screens, iPhone SE); iPhone 17 and iPad sizes are unchanged by the cap.
+            val raw = if (wide) minOf(screenWidth * 0.62f, screenHeight * 0.56f) + topInset else minOf(screenWidth * 1.42f, screenHeight * 0.74f) + topInset
+            val height = minOf(raw, screenHeight * (if (wide) 0.62f else 0.86f))
             Box(Modifier.fillMaxWidth().height(height)) {
                 HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page -> FullBleedHero(p, heroes[page], wide, onOpen) }
                 if (heroes.size > 1) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)) { PagerDots(p, pager) }

@@ -131,7 +131,7 @@ private fun HubSubPage(
         content(top.barHeight + 4.dp, nuvioSafeBottomPadding(24.dp), maxWidth)
         Box(Modifier.fillMaxWidth().height(top.barHeight).background(t.bg))
         Row(
-            Modifier.fillMaxWidth().sideSafe().padding(top = top.stripTop).height(top.stripHeight).padding(start = if (top.native) top.titleStart else 12.dp, end = 16.dp),
+            Modifier.fillMaxWidth().sideSafe().padding(top = top.stripTop, end = com.nuvio.app.core.ui.verticalBarWidth()).height(top.stripHeight).padding(start = if (top.native) top.titleStart else 12.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {

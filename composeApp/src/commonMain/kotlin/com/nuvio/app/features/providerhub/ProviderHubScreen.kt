@@ -407,9 +407,12 @@ private fun HubHeader(
     val t = provider.theme
     val showTabs = brand == null && tab != HubTab.Search && tab != HubTab.MyList
     val fill = if (filled) t.bg else Color.Transparent
+    // iPhone Duo: the page draws under the side strip, but the strip's clock and camera sit over the top of it, so the
+    // header's own content stops at the strip (the background still runs under it).
+    val barClear = com.nuvio.app.core.ui.verticalBarWidth()
     Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(if (filled) fill else Color.Black.copy(alpha = 0.45f), fill)))) {
         Row(
-            Modifier.fillMaxWidth().sideSafe().padding(top = stripTop).height(stripHeight).padding(start = titleStart, end = 14.dp),
+            Modifier.fillMaxWidth().sideSafe().padding(top = stripTop, end = barClear).height(stripHeight).padding(start = titleStart, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -449,7 +452,7 @@ private fun HubHeader(
             }
         }
         if (showTabs && provider.header != HubHeaderStyle.InlineTabs) {
-            Box(Modifier.fillMaxWidth().height(HEADER_TABS), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.fillMaxWidth().padding(end = barClear).height(HEADER_TABS), contentAlignment = Alignment.CenterStart) {
                 when (provider.header) {
                     HubHeaderStyle.UnderlinedTabs -> UnderlinedTabs(provider, selectedKey, onShortcut)
                     else -> PillTabs(provider, selectedKey, onShortcut, onClearPage)

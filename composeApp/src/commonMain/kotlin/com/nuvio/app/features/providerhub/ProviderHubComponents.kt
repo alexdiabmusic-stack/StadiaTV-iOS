@@ -112,7 +112,8 @@ internal fun effectiveLayout(p: StreamingProvider, def: HubRowDef): HubLayout =
 @Composable
 internal fun HubRowHeader(p: StreamingProvider, title: String, subtitle: String?, onSeeAll: (() -> Unit)?, modifier: Modifier = Modifier) {
     val t = p.theme
-    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    // On the iPhone Duo the row titles and See All stop at the side strip; the cards below still scroll under it.
+    Column(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp + com.nuvio.app.core.ui.verticalBarWidth()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(
             Modifier.fillMaxWidth().then(if (onSeeAll != null) Modifier.clickable(onClick = onSeeAll) else Modifier),
             verticalAlignment = Alignment.CenterVertically,

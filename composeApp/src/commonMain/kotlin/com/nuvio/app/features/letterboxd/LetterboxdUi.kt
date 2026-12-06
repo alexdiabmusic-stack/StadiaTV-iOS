@@ -2,6 +2,9 @@ package com.nuvio.app.features.letterboxd
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -388,55 +391,136 @@ internal fun LetterboxdOverlayHost() {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------- movie details
+// ---------------------------------------------------------------------------------------------------- logging from a title page
 
-/** The Letterboxd block on a movie's details page: where it stands, a rating, and logging or reviewing a viewing. */
+/** A film the member asked to log on Letterboxd from its page (after a reaction, or from the page's ⋯ menu). */
+internal data class LetterboxdLogTarget(
+    val metaId: String,
+    val imdbId: String?,
+    val title: String,
+    val posterUrl: String?,
+    /** Letterboxd's heart, preset from Love. */
+    val liked: Boolean = false,
+)
+
+/** True when the active profile has a Letterboxd account connected. */
 @Composable
-internal fun LetterboxdMovieSection(
+internal fun rememberLetterboxdConnected(): Boolean {
+    val profileId = rememberLetterboxdProfileId()
+    val accounts by LetterboxdRuntime.manager.accountsFlow.collectAsStateWithLifecycle()
+    return accounts[profileId] != null
+}
+
+/**
+ * The quiet "Log on Letterboxd" line under a film's reactions: shown once the member has liked, loved or passed on the film,
+ * and only with a Letterboxd account connected. Films only; shows go to Serializd.
+ */
+@Composable
+internal fun LetterboxdLogLink(
+    type: String,
     metaId: String,
     imdbId: String?,
     title: String,
     posterUrl: String?,
+    reacted: Boolean,
+    loved: Boolean,
     modifier: Modifier = Modifier,
-    horizontalPadding: Dp = 0.dp,
+    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
+    if (!type.equals("movie", ignoreCase = true) || !rememberLetterboxdConnected()) return
+    // The sheet is shown from the page itself: an app-level host would sit under a pushed (native) title page.
+    var open by remember { mutableStateOf<LetterboxdLogTarget?>(null) }
+    open?.let { LetterboxdLogSheet(it, onDismiss = { open = null }) }
+    androidx.compose.animation.AnimatedVisibility(visible = reacted, modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { open = LetterboxdLogTarget(metaId, imdbId, title, posterUrl, liked = loved) }
+                .padding(vertical = 6.dp, horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text("Log on Letterboxd", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = color)
+            androidx.compose.material3.Icon(
+                androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+/** Logs a film on the Letterboxd diary: a rating, the heart, and a review if the member wants to write one. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun LetterboxdLogSheet(target: LetterboxdLogTarget, onDismiss: () -> Unit) {
     val manager = LetterboxdRuntime.manager
     val profileId = rememberLetterboxdProfileId()
-    val accounts by manager.accountsFlow.collectAsStateWithLifecycle()
-    if (accounts[profileId] == null) return
-    val viewings by manager.engine.viewings.collectAsStateWithLifecycle()
-    val ops by manager.engine.operations.collectAsStateWithLifecycle()
-    var tmdbId by remember(metaId) { mutableStateOf<Int?>(null) }
-    var reviewing by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(metaId, imdbId) {
-        tmdbId = runCatching { com.nuvio.app.features.tmdb.TmdbService.ensureTmdbId(metaId, "movie", imdbId) }.getOrNull()?.toIntOrNull()?.takeIf { it > 0 }
-        tmdbId?.let { LetterboxdRuntime.rememberMetaId(it, metaId) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    var tmdbId by remember(target) { mutableStateOf<Int?>(null) }
+    var stars by remember(target) { mutableStateOf<Double?>(null) }
+    var liked by remember(target) { mutableStateOf(target.liked) }
+    var writing by remember(target) { mutableStateOf(false) }
+    var review by remember(target) { mutableStateOf("") }
+    var spoilers by remember(target) { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    LaunchedEffect(target) {
+        tmdbId = runCatching { com.nuvio.app.features.tmdb.TmdbService.ensureTmdbId(target.metaId, "movie", target.imdbId) }.getOrNull()?.toIntOrNull()?.takeIf { it > 0 }
+        tmdbId?.let { LetterboxdRuntime.rememberMetaId(it, target.metaId) }
     }
-    val tmdb = tmdbId ?: return
-    val mine = viewings.filter { it.profileId == profileId && it.tmdbId == tmdb }.sortedByDescending { it.completedAtMs }
-    val latest = mine.firstOrNull()
-    val status = latest?.let { letterboxdViewingStatus(it, ops, true) }
+    val close: () -> Unit = { scope.launch { dismissNuvioBottomSheet(sheetState = sheetState, onDismiss = onDismiss) } }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.07f))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text("Letterboxd", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-        if (latest != null && status != null) {
-            Text("${if (latest.localDate == LetterboxdViewing.UNDATED) "Marked watched on Letterboxd" else "Last watched ${latest.localDate}"}${if (mine.size > 1) " · ${mine.size} viewings" else ""}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-            Text(status.label, style = MaterialTheme.typography.bodySmall, color = status.color)
-        } else {
-            Text("Not in your diary from BannerTV yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        LetterboxdStars(latest?.stars, onChange = { manager.setRating(profileId, tmdb, title, it, latest?.id) })
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = { manager.logViewing(profileId, tmdb, title, posterUrl, latest?.stars) }) { Text("Log viewing") }
-            OutlinedButton(enabled = latest != null, onClick = { reviewing = latest?.id }) { Text("Review") }
+    NuvioModalBottomSheet(onDismissRequest = close, sheetState = sheetState, fullHeight = writing) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Log ${target.title}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text("Watched today", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                LetterboxdStars(stars, onChange = { stars = it }, starSize = 40.dp)
+                androidx.compose.material3.Icon(
+                    imageVector = if (liked) androidx.compose.material.icons.Icons.Filled.Favorite else androidx.compose.material.icons.Icons.Outlined.FavoriteBorder,
+                    contentDescription = if (liked) "Liked" else "Like",
+                    tint = if (liked) Color(0xFFFF8000) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(30.dp).clip(RoundedCornerShape(15.dp)).clickable { liked = !liked },
+                )
+            }
+            if (writing) {
+                OutlinedTextField(
+                    value = review,
+                    onValueChange = { review = it },
+                    modifier = Modifier.fillMaxWidth().height(180.dp),
+                    label = { Text("Your review") },
+                    keyboardOptions = KeyboardOptions.Default,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text("Contains spoilers", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Switch(checked = spoilers, onCheckedChange = { spoilers = it })
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                if (!writing) OutlinedButton(onClick = { writing = true }, modifier = Modifier.weight(1f)) { Text("Add a review") }
+                Button(
+                    enabled = tmdbId != null && !saving,
+                    onClick = {
+                        val tmdb = tmdbId
+                        if (tmdb != null) {
+                        saving = true
+                        scope.launch {
+                            val viewing = manager.engine.logViewingManually(profileId, tmdb, target.title, target.posterUrl, stars, liked)
+                            if (viewing != null && writing && review.isNotBlank()) {
+                                // Attached before the diary entry is sent, so the review goes out with it.
+                                manager.publishReview(viewing.id, review.trim(), spoilers, stars)
+                            }
+                            manager.syncNow()
+                            saving = false
+                            close()
+                        }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { Text("Log") }
+            }
         }
     }
-    reviewing?.let { LetterboxdReviewSheet(viewingId = it, onDismiss = { reviewing = null }) }
 }

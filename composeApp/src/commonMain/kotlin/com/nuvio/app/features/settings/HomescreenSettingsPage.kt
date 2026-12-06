@@ -47,6 +47,9 @@ import com.nuvio.app.features.home.HomeCatalogSettingsRepository
 import com.nuvio.app.features.home.HomeHeroStyle
 import com.nuvio.app.features.home.components.HomeEmptyStateCard
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.app_icon_original
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.Check
 import nuvio.composeapp.generated.resources.action_retry
 import nuvio.composeapp.generated.resources.action_reset
 import nuvio.composeapp.generated.resources.layout_hide_unreleased
@@ -115,6 +118,7 @@ internal fun LazyListScope.homescreenSettingsContent(
             selectedHeroSourceCount = selectedHeroSourceCount,
         )
     }
+    item { HomeStyleSection(isTablet = isTablet) }
     item {
         SettingsSection(
             title = stringResource(Res.string.settings_homescreen_section_hero),
@@ -582,6 +586,77 @@ private fun HomescreenCatalogList(
                     }
                 }
             }
+        }
+    }
+}
+
+
+/**
+ * Home style: BannerTV's own look, or Home drawn the way one of the streaming services draws its app (the same look as that
+ * service's page in BannerTV, title pages included). Per profile.
+ */
+@Composable
+private fun HomeStyleSection(isTablet: Boolean) {
+    val profiles by com.nuvio.app.features.profiles.ProfileRepository.state.collectAsStateWithLifecycle()
+    val profileId = profiles.activeProfile?.profileIndex ?: com.nuvio.app.features.profiles.ProfileRepository.activeProfileId
+    val styles by com.nuvio.app.features.providerhub.HomeStyleSettings.styles.collectAsStateWithLifecycle()
+    val selected = remember(profileId, styles) { com.nuvio.app.features.providerhub.HomeStyleSettings.styleKey(profileId) }
+    SettingsSection(title = "Style", isTablet = isTablet) {
+        SettingsGroup(isTablet = isTablet) {
+            HomeStyleRow(
+                icon = Res.drawable.app_icon_original,
+                label = "BannerTV",
+                selected = selected == null,
+                isTablet = isTablet,
+                onClick = { com.nuvio.app.features.providerhub.HomeStyleSettings.setStyle(profileId, null) },
+            )
+            com.nuvio.app.features.providerhub.StreamingProviders.all.forEach { provider ->
+                SettingsGroupDivider(isTablet = isTablet)
+                HomeStyleRow(
+                    icon = com.nuvio.app.features.providerhub.providerIcon(provider.id),
+                    label = provider.name,
+                    selected = selected == provider.id.key,
+                    isTablet = isTablet,
+                    onClick = { com.nuvio.app.features.providerhub.HomeStyleSettings.setStyle(profileId, provider.id.key) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeStyleRow(
+    icon: org.jetbrains.compose.resources.DrawableResource,
+    label: String,
+    selected: Boolean,
+    isTablet: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = if (isTablet) 12.dp else 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        androidx.compose.foundation.Image(
+            painter = org.jetbrains.compose.resources.painterResource(icon),
+            contentDescription = null,
+            modifier = Modifier.size(34.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            Icon(
+                imageVector = androidx.compose.material.icons.Icons.Default.Check,
+                contentDescription = "Selected",
+                tint = MaterialTheme.colorScheme.primary,
+            )
         }
     }
 }

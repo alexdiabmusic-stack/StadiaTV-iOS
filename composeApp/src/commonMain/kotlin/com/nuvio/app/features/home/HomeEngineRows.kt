@@ -230,3 +230,25 @@ private fun EngineEpisodeCard(candidate: HomeCandidate, onClick: () -> Unit, onL
         )
     }
 }
+
+/**
+ * An engine row's titles for Home in a streaming service's style, or null for the rows that keep their own look there
+ * (episodes, collections). Taps are recorded for the row first, as the row itself does.
+ */
+internal fun homeEngineStyledRow(row: HomeRowInstance, onPosterClick: ((MetaPreview) -> Unit)?): com.nuvio.app.features.providerhub.HomeStyledRow? {
+    val layout = when (row.definition.layout) {
+        RowLayout.Poster, RowLayout.CaptionedPoster, RowLayout.Upcoming -> com.nuvio.app.features.providerhub.HubLayout.Poster
+        RowLayout.Landscape -> com.nuvio.app.features.providerhub.HubLayout.Landscape
+        RowLayout.Top10 -> com.nuvio.app.features.providerhub.HubLayout.Top10
+        RowLayout.Episode, RowLayout.CollectionCards, RowLayout.WideFeature -> return null
+    }
+    return com.nuvio.app.features.providerhub.HomeStyledRow(
+        items = row.items.map { it.preview },
+        layout = layout,
+        onEndReached = if (row.definition.layout == RowLayout.Upcoming || row.definition.layout == RowLayout.Top10) null else ({ HomeEngineHost.engine.loadMore(row.definition.id) }),
+        onOpen = { preview ->
+            HomeEngineHost.engine.recordEngagement(row.definition.id)
+            onPosterClick?.invoke(preview)
+        },
+    )
+}

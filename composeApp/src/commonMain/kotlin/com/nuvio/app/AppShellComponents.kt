@@ -183,6 +183,8 @@ internal data class AppTabActions(
     val onExploreCollectionClick: ((String) -> Unit)? = null,
     val onExploreBrowseClick: (() -> Unit)? = null,
     val onStreamingServiceClick: ((String) -> Unit)? = null,
+    /** Opens a title in a streaming service's style (Home with a Home style picked). */
+    val onOpenProviderTitle: ((MetaPreview, String) -> Unit)? = null,
     val onLiveTvChannelClick: (LiveTvChannel) -> Unit = {},
     val onLiveTvVodClick: (LiveTvVodPlayback) -> Unit = {},
     val onSwitchProfile: (() -> Unit)? = null,
@@ -258,13 +260,21 @@ internal fun AppTabHost(
             AppScreenTab.Home -> {
                 key(state.homeContentGeneration) {
                     val homeDynamicBackground by ThemeSettingsRepository.dynamicArtworkBackgroundEnabled.collectAsStateWithLifecycle()
+                    // With a Home style picked, titles opened from Home open in that service's style too.
+                    val homeStyle = com.nuvio.app.features.providerhub.rememberHomeStyle()
+                    val openStyled = actions.onOpenProviderTitle
+                    val homePosterClick: ((MetaPreview) -> Unit)? = if (homeStyle != null && openStyled != null) {
+                        { preview -> openStyled(preview, homeStyle.id.key) }
+                    } else {
+                        actions.onPosterClick
+                    }
                     OpaqueAppSurfaces(enabled = homeDynamicBackground) {
                         HomeScreen(
                             modifier = Modifier.fillMaxSize(),
                             animateCollectionGifs = state.animateHomeCollectionGifs,
                             scrollToTopRequests = requests.homeScrollToTopRequests,
                             onCatalogClick = actions.onCatalogClick,
-                            onPosterClick = actions.onPosterClick,
+                            onPosterClick = homePosterClick,
                             onHeroPlayClick = actions.onHeroPlayClick,
                             onPosterLongClick = actions.onPosterLongClick,
                             onContinueWatchingClick = actions.onContinueWatchingClick,

@@ -505,9 +505,16 @@ object ProviderHubEngine {
 
     fun ref(item: MetaPreview): String = (if (item.type == "series") "tv:" else "movie:") + item.id.removePrefix("tmdb:")
 
-    private suspend fun heroOf(ctx: HubContext, item: MetaPreview, original: Boolean): HubHeroItem {
-        val tv = item.type == "series"
-        val id = item.id.removePrefix("tmdb:")
+    private suspend fun heroOf(ctx: HubContext, item: MetaPreview, original: Boolean): HubHeroItem =
+        heroFor(item, item.id.removePrefix("tmdb:"), original)
+
+    /**
+     * A hero for any title (Home in a service's style): the title's own logo, a poster and a backdrop without text. [tmdbId] is
+     * the title's TMDB id; the returned item keeps [item] as it is, so opening it goes where the title would have gone anyway.
+     */
+    suspend fun heroFor(item: MetaPreview, tmdbId: String, original: Boolean = false): HubHeroItem {
+        val tv = item.type == "series" || item.type == "tv"
+        val id = tmdbId
         val images = ExploreTmdb.get(if (tv) "tv/$id/images" else "movie/$id/images", mapOf("include_image_language" to "en,null"))
         fun JsonObject.list(key: String) = (this[key] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         val logo = images?.list("logos")?.filter { it.str("iso_639_1") == "en" }?.maxByOrNull { (it.double("vote_average") ?: 0.0) * 10 + (it.int("width") ?: 0) / 1000.0 }?.str("file_path")
@@ -515,7 +522,7 @@ object ProviderHubEngine {
         val backdrop = images?.list("backdrops")?.filter { it.str("iso_639_1") == null }?.maxByOrNull { it.double("vote_average") ?: 0.0 }?.str("file_path")
         return HubHeroItem(
             preview = item,
-            ref = ref(item),
+            ref = (if (tv) "tv:" else "movie:") + id,
             logoUrl = logo?.let { "https://image.tmdb.org/t/p/w500$it" },
             portraitUrl = cleanPoster?.let { "https://image.tmdb.org/t/p/w780$it" } ?: item.poster,
             backdropUrl = backdrop?.let { "https://image.tmdb.org/t/p/w1280$it" } ?: item.banner?.replace("/w780/", "/w1280/"),

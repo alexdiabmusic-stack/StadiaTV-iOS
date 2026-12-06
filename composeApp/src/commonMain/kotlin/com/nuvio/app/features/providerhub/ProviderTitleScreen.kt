@@ -616,6 +616,7 @@ private fun NetflixHero(ctx: TitleContext) {
                 CaptionedAction(if (reaction == PreferenceReaction.LIKE) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (reaction == PreferenceReaction.LIKE) "Rated" else "Rate", Color.White, t.muted, { react(PreferenceReaction.LIKE) })
                 ctx.meta.trailers.firstOrNull()?.let { trailer -> CaptionedAction(Icons.Rounded.Movie, "Trailer", Color.White, t.muted, { ctx.actions.onTrailer(trailer) }) }
             }
+            LetterboxdAfterReaction(ctx, reaction)
         }
     }
 }
@@ -731,6 +732,7 @@ private fun PrimeHero(ctx: TitleContext) {
                 CaptionedAction(if (reaction == PreferenceReaction.NOT_FOR_ME) Icons.Rounded.ThumbDown else Icons.Outlined.ThumbDown, "Not for me", Color.White, t.ink2, { react(PreferenceReaction.NOT_FOR_ME) }, TextStyle(fontSize = 12.sp))
                 ctx.meta.trailers.firstOrNull()?.let { trailer -> CaptionedAction(Icons.Rounded.Movie, "Trailer", Color.White, t.ink2, { ctx.actions.onTrailer(trailer) }, TextStyle(fontSize = 12.sp)) }
             }
+            LetterboxdAfterReaction(ctx, reaction)
             ctx.meta.description?.let { Text(it, style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp), color = t.ink, maxLines = 4, overflow = TextOverflow.Ellipsis) }
             val bits = listOfNotNull(
                 ctx.meta.imdbRating?.takeIf { it.isNotBlank() }?.let { "IMDb $it" },
@@ -1415,7 +1417,21 @@ private fun DetailsBlock(ctx: TitleContext, modifier: Modifier) {
             Text("Details", style = rowTitleStyle(ctx.p), color = t.ink)
         }
         InfoGrid(ctx)
+        // These pages have no ⋯ menu: logging a film by hand is a quiet line at the end of its details.
+        com.nuvio.app.features.letterboxd.LetterboxdLogLink(
+            type = ctx.meta.type, metaId = ctx.meta.id, imdbId = ctx.meta.imdbId, title = ctx.meta.name, posterUrl = ctx.meta.poster,
+            reacted = true, loved = false, color = t.muted,
+        )
     }
+}
+
+/** The quiet "Log on Letterboxd" line, once the film has a reaction on this page. */
+@Composable
+private fun LetterboxdAfterReaction(ctx: TitleContext, reaction: PreferenceReaction?) {
+    com.nuvio.app.features.letterboxd.LetterboxdLogLink(
+        type = ctx.meta.type, metaId = ctx.meta.id, imdbId = ctx.meta.imdbId, title = ctx.meta.name, posterUrl = ctx.meta.poster,
+        reacted = reaction != null, loved = reaction == PreferenceReaction.LOVE, color = ctx.t.muted,
+    )
 }
 
 /** Plain facts: what the app knows, nothing assumed. */

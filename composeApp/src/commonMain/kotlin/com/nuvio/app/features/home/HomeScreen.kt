@@ -184,6 +184,8 @@ fun HomeScreen(
 
     val addonsUiState by AddonRepository.uiState.collectAsStateWithLifecycle()
     val homeUiState by HomeRepository.uiState.collectAsStateWithLifecycle()
+    // Home drawn in a streaming service's style (Settings > Home > Style); null is BannerTV's own look.
+    val homeStyle = com.nuvio.app.features.providerhub.rememberHomeStyle()
     val trending by HomeTrendingRepository.state.collectAsStateWithLifecycle()
     val homeHeroState = rememberHomeHeroState(homeUiState.heroItems)
     val homeSettingsUiState by remember {
@@ -1189,8 +1191,12 @@ fun HomeScreen(
 
         // Read here: inside the Box below, maxHeight would be ambiguous between the two scopes.
         val homeViewportHeight = maxHeight
-        DynamicArtworkBackground(artworkUrl = activeHeroArtworkUrl) {
-          androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+        DynamicArtworkBackground(artworkUrl = if (homeStyle != null) null else activeHeroArtworkUrl) {
+          androidx.compose.foundation.layout.Box(
+              Modifier.fillMaxSize().then(
+                  if (homeStyle != null) Modifier.background(androidx.compose.ui.graphics.Color(homeStyle.theme.background)) else Modifier,
+              ),
+          ) {
             NuvioScreen(
                 modifier = Modifier.fillMaxSize().then(heroStretchModifier),
                 horizontalPadding = 0.dp,
@@ -1212,6 +1218,12 @@ fun HomeScreen(
                                     viewportHeight = homeViewportHeight,
                                     mobileBelowSectionHeightHint = mobileHeroBelowSectionHeightHint,
                                     heroStyle = homeSettingsUiState.heroStyle,
+                                )
+
+                                homeUiState.heroItems.isNotEmpty() && homeStyle != null -> com.nuvio.app.features.providerhub.HomeStyledHero(
+                                    p = homeStyle,
+                                    items = homeHeroState.items,
+                                    onOpen = { onPosterClick?.invoke(it) },
                                 )
 
                                 homeUiState.heroItems.isNotEmpty() -> HomeHeroSection(
@@ -1261,6 +1273,7 @@ fun HomeScreen(
                             onItemClick = onContinueWatchingClick,
                             onItemLongPress = onContinueWatchingLongPress,
                         disintegrationRequest = continueWatchingDisintegrationRequest,
+                            homeStyle = homeStyle,
                         )
                         items(3, contentType = { HOME_SKELETON_ROW_CONTENT_TYPE }) {
                             HomeSkeletonRow(
@@ -1282,6 +1295,7 @@ fun HomeScreen(
                             onItemClick = onContinueWatchingClick,
                             onItemLongPress = onContinueWatchingLongPress,
                         disintegrationRequest = continueWatchingDisintegrationRequest,
+                            homeStyle = homeStyle,
                         )
                         item {
                             when {
@@ -1373,6 +1387,7 @@ fun HomeScreen(
                             onItemClick = onContinueWatchingClick,
                             onItemLongPress = onContinueWatchingLongPress,
                         disintegrationRequest = continueWatchingDisintegrationRequest,
+                            homeStyle = homeStyle,
                         )
 
                         // The rows below Continue Watching are collected first and emitted in the user's order
@@ -1381,7 +1396,7 @@ fun HomeScreen(
 
                         // Top 10 Today: films and series in one ranking (see HomeTrendingState.top10).
                         if (trending.top10.size >= 3) {
-                            rows += HomeRow(HomeRowIds.TOP10, "Top 10 Today", "home_top10", HOME_CATALOG_ROW_CONTENT_TYPE, anchor = 0) {
+                            rows += HomeRow(HomeRowIds.TOP10, "Top 10 Today", "home_top10", HOME_CATALOG_ROW_CONTENT_TYPE, anchor = 0, styled = com.nuvio.app.features.providerhub.HomeStyledRow(trending.top10, com.nuvio.app.features.providerhub.HubLayout.Top10)) {
                                 HomeTop10Row(
                                     items = trending.top10,
                                     sectionPadding = homeSectionPadding,
@@ -1404,6 +1419,7 @@ fun HomeScreen(
                                 "home_recommended",
                                 HOME_CATALOG_ROW_CONTENT_TYPE,
                                 anchor = 1,
+                                styled = com.nuvio.app.features.providerhub.HomeStyledRow(recommended, com.nuvio.app.features.providerhub.HubLayout.Poster, onEndReached = { endless.more("recommended", recommendations.items, shownOnHome(), hiddenTitleIds, rowEligible) }),
                             ) {
                                 NuvioShelfSection(
                                     title = if (recommendations.isPersonal) "Recommended For You" else "Acclaimed Picks to Start With",
@@ -1457,6 +1473,7 @@ fun HomeScreen(
                                 rows += HomeRow(
                                     engineRow.rowId, engineRow.title, "home_${engineRow.rowId}", "home_engine_${engineRow.definition.layout.name}",
                                     relevance = 1.0 - rows.size * 0.01,
+                                    styled = homeEngineStyledRow(visible, onPosterClick),
                                 ) {
                                     HomeEngineRow(
                                         row = visible,
@@ -1491,7 +1508,13 @@ fun HomeScreen(
                         }
                         HomeEngineTiming.oldRows(curatedRows.size)
                         curatedRows.forEachIndexed { rowIndex, row ->
-                            rows += HomeRow(HomeRowIds.curated(row.key), row.title, "home_curated_${row.key}", HOME_CATALOG_ROW_CONTENT_TYPE, relevance = rowRelevance(row.items)) {
+                            rows += HomeRow(
+                                HomeRowIds.curated(row.key), row.title, "home_curated_${row.key}", HOME_CATALOG_ROW_CONTENT_TYPE, relevance = rowRelevance(row.items),
+                                styled = com.nuvio.app.features.providerhub.HomeStyledRow(
+                                    row.items, if (rowIndex % 3 == 2) com.nuvio.app.features.providerhub.HubLayout.Landscape else com.nuvio.app.features.providerhub.HubLayout.Poster,
+                                    onEndReached = { endless.more(row.key, trending.rows.firstOrNull { it.key == row.key }?.items ?: row.items, shownOnHome(), hiddenTitleIds, rowEligible) },
+                                ),
+                            ) {
                                 NuvioShelfSection(
                                     title = row.title,
                                     entries = row.items,
@@ -1512,7 +1535,7 @@ fun HomeScreen(
                                 }
                             }
                             if (rowIndex == 1 && trending.comingSoon.isNotEmpty()) {
-                                rows += HomeRow(HomeRowIds.COMING_TO_DIGITAL, "Coming to Digital", "home_coming_to_digital", HOME_CATALOG_ROW_CONTENT_TYPE, relevance = 0.3) {
+                                rows += HomeRow(HomeRowIds.COMING_TO_DIGITAL, "Coming to Digital", "home_coming_to_digital", HOME_CATALOG_ROW_CONTENT_TYPE, relevance = 0.3, styled = com.nuvio.app.features.providerhub.HomeStyledRow(trending.comingSoon, com.nuvio.app.features.providerhub.HubLayout.Poster)) {
                                     HomeComingToDigitalRow(
                                         items = trending.comingSoon,
                                         sectionPadding = homeSectionPadding,
@@ -1534,7 +1557,10 @@ fun HomeScreen(
                                 val personalKey = HomeRowIds.personal(allPicks.kind.name)
                                 val picks = allPicks.copy(items = endless.items(personalKey, allPicks.items).withoutWatched(hideWatchedRows, rowWatchedKeys, rowFinishedSeries))
                                 if (picks.items.size < HOME_MIN_UNWATCHED_PERSONAL_ROW) return@forEach
-                                rows += HomeRow(HomeRowIds.personal(picks.kind.name), picks.title, "home_personal_${picks.kind.name}", HOME_PERSONAL_ROW_CONTENT_TYPE, relevance = 1.0 - rows.size * 0.02) {
+                                rows += HomeRow(
+                                    HomeRowIds.personal(picks.kind.name), picks.title, "home_personal_${picks.kind.name}", HOME_PERSONAL_ROW_CONTENT_TYPE, relevance = 1.0 - rows.size * 0.02,
+                                    styled = com.nuvio.app.features.providerhub.HomeStyledRow(picks.items, com.nuvio.app.features.providerhub.HubLayout.Poster, onEndReached = { endless.more(personalKey, allPicks.items, shownOnHome(), hiddenTitleIds, rowEligible) }),
+                                ) {
                                     NuvioShelfSection(
                                         title = picks.title,
                                         entries = picks.items,
@@ -1559,7 +1585,7 @@ fun HomeScreen(
                         microShelves.forEach { shelf ->
                             val titles = shelf.items.withoutWatched(hideWatchedRows, rowWatchedKeys, rowFinishedSeries)
                             if (titles.size >= 6) {
-                                rows += HomeRow(HomeRowIds.personal("mg:${shelf.def.id}"), shelf.def.title, "home_mg_${shelf.def.id}", HOME_CATALOG_ROW_CONTENT_TYPE, relevance = 0.8) {
+                                rows += HomeRow(HomeRowIds.personal("mg:${shelf.def.id}"), shelf.def.title, "home_mg_${shelf.def.id}", HOME_CATALOG_ROW_CONTENT_TYPE, relevance = 0.8, styled = com.nuvio.app.features.providerhub.HomeStyledRow(titles, com.nuvio.app.features.providerhub.HubLayout.Poster)) {
                                     NuvioShelfSection(
                                         title = shelf.def.title,
                                         entries = titles,
@@ -1599,7 +1625,13 @@ fun HomeScreen(
                             } else {
                                 val section = sectionsMap[settingsItem.key]
                                 if (section != null && section.items.isNotEmpty()) {
-                                    rows += HomeRow(HomeRowIds.catalog(settingsItem.key), settingsItem.displayTitle, keyedSettingsItem.lazyKey, HOME_CATALOG_ROW_CONTENT_TYPE, relevance = rowRelevance(section.items)) {
+                                    rows += HomeRow(
+                                        HomeRowIds.catalog(settingsItem.key), settingsItem.displayTitle, keyedSettingsItem.lazyKey, HOME_CATALOG_ROW_CONTENT_TYPE, relevance = rowRelevance(section.items),
+                                        styled = com.nuvio.app.features.providerhub.HomeStyledRow(
+                                            section.items.take(HOME_CATALOG_PREVIEW_LIMIT), com.nuvio.app.features.providerhub.HubLayout.Poster,
+                                            onSeeAll = if (section.canOpenCatalog(HOME_CATALOG_PREVIEW_LIMIT)) onCatalogClick?.let { { it(section) } } else null,
+                                        ),
+                                    ) {
                                         HomeCatalogRowSection(
                                             section = section,
                                             entries = section.items.take(HOME_CATALOG_PREVIEW_LIMIT),
@@ -1647,7 +1679,14 @@ fun HomeScreen(
                             HomeRowOrder.apply(rows, manualOrder) { it.id }
                         }
                         ordered.forEach { row ->
-                            item(key = row.lazyKey, contentType = row.contentType) { row.content(this) }
+                            val styled = row.styled
+                            if (homeStyle != null && styled != null && styled.items.isNotEmpty()) {
+                                item(key = row.lazyKey, contentType = "styled_" + styled.layout.name) {
+                                    com.nuvio.app.features.providerhub.HomeStyledRowContent(homeStyle, row.title, styled, onPosterClick, onPosterLongClick)
+                                }
+                            } else {
+                                item(key = row.lazyKey, contentType = row.contentType) { row.content(this) }
+                            }
                         }
                     }
                 }
@@ -1714,8 +1753,31 @@ private fun LazyListScope.homeContinueWatchingSections(
     onItemClick: ((ContinueWatchingItem) -> Unit)?,
     onItemLongPress: ((ContinueWatchingItem) -> Unit)?,
     disintegrationRequest: DisintegrationRequest<String>?,
+    homeStyle: com.nuvio.app.features.providerhub.StreamingProvider? = null,
 ) {
     if (!preferences.isVisible) return
+
+    if (homeStyle != null) {
+        if (continueWatchingItems.isNotEmpty()) item(key = HOME_CONTINUE_WATCHING_SECTION_KEY, contentType = HOME_CONTINUE_WATCHING_ROW_CONTENT_TYPE) {
+            com.nuvio.app.features.providerhub.HomeStyledContinueRow(
+                p = homeStyle,
+                title = stringResource(Res.string.compose_settings_page_continue_watching),
+                items = continueWatchingItems,
+                onClick = onItemClick,
+                onLongClick = onItemLongPress,
+            )
+        }
+        if (upcomingItems.isNotEmpty()) item(key = HOME_UPCOMING_SECTION_KEY, contentType = HOME_CONTINUE_WATCHING_ROW_CONTENT_TYPE) {
+            com.nuvio.app.features.providerhub.HomeStyledContinueRow(
+                p = homeStyle,
+                title = stringResource(Res.string.upcoming_section_title),
+                items = upcomingItems,
+                onClick = onItemClick,
+                onLongClick = onItemLongPress,
+            )
+        }
+        return
+    }
 
     if (continueWatchingItems.isNotEmpty()) {
         item(key = HOME_CONTINUE_WATCHING_SECTION_KEY, contentType = HOME_CONTINUE_WATCHING_ROW_CONTENT_TYPE) {
@@ -2594,5 +2656,7 @@ private class HomeRow(
     val anchor: Int? = null,
     /** How well the row suits the profile, 0 to 1, for adaptive ordering. */
     val relevance: Double = 0.0,
+    /** The row's titles, for drawing it in a streaming service's style when the profile has picked one (Home style). */
+    val styled: com.nuvio.app.features.providerhub.HomeStyledRow? = null,
     val content: @Composable LazyItemScope.() -> Unit,
 )

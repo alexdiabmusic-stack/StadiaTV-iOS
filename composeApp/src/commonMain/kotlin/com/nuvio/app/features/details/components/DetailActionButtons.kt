@@ -457,6 +457,8 @@ fun DetailActions(
     userRating: Int? = null,
     onRateClick: (() -> Unit)? = null,
     onTrailerClick: (() -> Unit)? = null,
+    /** More entries for the ⋯ menu (e.g. Log on Letterboxd), after the built-in ones. */
+    extraOverflowActions: List<DetailSecondaryAction> = emptyList(),
 ) {
     val actionSet = detailActionSet(
         isSaved = isSaved,
@@ -499,7 +501,7 @@ fun DetailActions(
             actionSet.external,
             watchedAction,
             rateAction,
-        ),
+        ) + extraOverflowActions,
         secondaryActions = buildList {
             if (!shuffleEnabled) shuffleAction?.let(::add)
             add(watchedAction)

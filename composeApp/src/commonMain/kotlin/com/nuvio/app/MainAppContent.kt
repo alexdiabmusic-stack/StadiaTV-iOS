@@ -1916,6 +1916,7 @@ internal fun MainAppContent(
                                 onExploreCollectionClick = { id -> navController.navigate(ExploreCollectionRoute(id)) },
                                 onExploreBrowseClick = { navController.navigate(ExploreBrowserRoute()) },
                                 onStreamingServiceClick = { key -> navController.navigate(ProviderHubRoute(key)) },
+                                onOpenProviderTitle = { preview, key -> navController.openProviderTitle(preview, key) },
                                 onLiveTvChannelClick = onLiveTvChannelClick,
                                 onLiveTvVodClick = onLiveTvVodClick,
                                 onSwitchProfile = onSwitchProfile,

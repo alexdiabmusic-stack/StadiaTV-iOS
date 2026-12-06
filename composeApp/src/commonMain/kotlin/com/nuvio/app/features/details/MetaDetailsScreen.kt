@@ -56,6 +56,7 @@ import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -2648,6 +2649,9 @@ private fun ConfiguredMetaSections(
         when (key) {
             MetaScreenSectionKey.ACTIONS -> {
               Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // "Log on Letterboxd" from the ⋯ menu opens its sheet here, over this page.
+                var letterboxdLog by remember { mutableStateOf<com.nuvio.app.features.letterboxd.LetterboxdLogTarget?>(null) }
+                letterboxdLog?.let { com.nuvio.app.features.letterboxd.LetterboxdLogSheet(it, onDismiss = { letterboxdLog = null }) }
                 DetailActions(
                     playLabel = playButtonLabel,
                     playEnabled = isPrimaryPlayEnabled,
@@ -2670,6 +2674,17 @@ private fun ConfiguredMetaSections(
                     onTrailerClick = (selectHeroTrailer(meta.trailers) ?: meta.trailers.firstOrNull())?.let { trailer ->
                         { onTrailerClick(trailer) }
                     },
+                    extraOverflowActions = listOfNotNull(
+                        if (meta.type.equals("movie", ignoreCase = true) && com.nuvio.app.features.letterboxd.rememberLetterboxdConnected()) {
+                            com.nuvio.app.features.details.components.DetailSecondaryAction(
+                                label = "Log on Letterboxd",
+                                icon = androidx.compose.material.icons.Icons.Default.Edit,
+                                onClick = {
+                                    letterboxdLog = com.nuvio.app.features.letterboxd.LetterboxdLogTarget(meta.id, meta.imdbId, meta.name, meta.poster)
+                                },
+                            )
+                        } else null,
+                    ),
                 )
                 // A release still to come (a new season or episode, a film's date): what it is, when, and a reminder for it.
                 com.nuvio.app.features.reminders.UpcomingReleaseChip(meta)
@@ -2677,6 +2692,7 @@ private fun ConfiguredMetaSections(
                 com.nuvio.app.features.recommendations.TitleFeedbackSection(
                     type = meta.type, id = meta.id, name = meta.name,
                     year = meta.releaseInfo?.trim()?.take(4)?.toIntOrNull(),
+                    imdbId = meta.imdbId, posterUrl = meta.poster,
                 )
               }
             }
@@ -2688,12 +2704,8 @@ private fun ConfiguredMetaSections(
                         isMdbListActive = isMdbListActive,
                         horizontalScrollPadding = horizontalScrollPadding,
                     )
-                    if (meta.type.equals("movie", ignoreCase = true)) {
-                        com.nuvio.app.features.letterboxd.LetterboxdMovieSection(
-                            metaId = meta.id, imdbId = meta.imdbId, title = meta.name, posterUrl = meta.poster,
-                            horizontalPadding = horizontalScrollPadding,
-                        )
-                    } else if (com.nuvio.app.features.serializd.SerializdEligibility.isSeriesType(meta.type)) {
+                    // Films are logged on Letterboxd from the reactions or the ⋯ menu, not from a card here.
+                    if (com.nuvio.app.features.serializd.SerializdEligibility.isSeriesType(meta.type)) {
                         // Shows go to Serializd, never to Letterboxd; this draws nothing until a Serializd account is connected.
                         com.nuvio.app.features.serializd.SerializdSeriesSection(
                             metaId = meta.id, imdbId = meta.imdbId, title = meta.name, posterUrl = meta.poster,

@@ -97,12 +97,28 @@ internal fun reactionActions(profileId: Int, type: String, id: String): List<Pos
  * feedback: like, love, not for me, and not interested. Both are kept per profile and change the recommendations at once.
  */
 @Composable
-internal fun TitleFeedbackSection(type: String, id: String, name: String, year: Int?, modifier: Modifier = Modifier) {
+internal fun TitleFeedbackSection(
+    type: String,
+    id: String,
+    name: String,
+    year: Int?,
+    modifier: Modifier = Modifier,
+    imdbId: String? = null,
+    posterUrl: String? = null,
+) {
     val profileId = ProfileRepository.activeProfileId
     val insight = rememberTitleInsight(profileId, id, name, year)
+    val version by PreferenceFeedbackRepository.version.collectAsStateWithLifecycle()
+    val reaction = remember(version, profileId, type, id) { PreferenceFeedbackRepository.reactionFor(profileId, type, id) }
     Column(modifier = modifier.widthIn(max = 420.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         insight?.let { TitleInsightLine(it) }
         TitleFeedbackRow(profileId, type, id)
+        // Once the film has a reaction, a quiet way to log it on Letterboxd (with an account connected).
+        com.nuvio.app.features.letterboxd.LetterboxdLogLink(
+            type = type, metaId = id, imdbId = imdbId, title = name, posterUrl = posterUrl,
+            reacted = reaction != null, loved = reaction == PreferenceReaction.LOVE,
+            modifier = Modifier.padding(top = 0.dp),
+        )
     }
 }
 

@@ -109,7 +109,9 @@ internal fun HomeStyledRowContent(
     val width = cardWidth(layout, screenWidth)
     val open: (MetaPreview) -> Unit = row.onOpen ?: onPosterClick ?: {}
     val listState = rememberLazyListState()
-    val items = row.items
+    // Family rules: Home's rules, not the service's (the look is borrowed; the titles are Home's). A row left empty draws nothing.
+    val items = com.nuvio.app.features.family.FamilyBrowse.visible(row.items)
+    if (items.isEmpty() && row.items.isNotEmpty()) return
     if (row.onEndReached != null) {
         LaunchedEffect(listState, items.size) {
             snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
@@ -126,9 +128,9 @@ internal fun HomeStyledRowContent(
         ) {
             itemsIndexed(items, key = { _, it -> it.type + ":" + it.id }) { index, item ->
                 when (layout) {
-                    HubLayout.Top10 -> HubTop10Card(p, item, index + 1, width, open, onPosterLongClick)
-                    HubLayout.Landscape, HubLayout.Spotlight -> HubLandscapeCard(p, item, width, open, onPosterLongClick)
-                    else -> HubPosterCard(p, item, width, null, open, onPosterLongClick)
+                    HubLayout.Top10 -> HubTop10Card(p, item, index + 1, width, open, onPosterLongClick, hub = null)
+                    HubLayout.Landscape, HubLayout.Spotlight -> HubLandscapeCard(p, item, width, open, onPosterLongClick, hub = null)
+                    else -> HubPosterCard(p, item, width, null, open, onPosterLongClick, hub = null)
                 }
             }
         }
@@ -175,6 +177,7 @@ internal fun HomeStyledContinueRow(
                     onLongClick = onLongClick?.let { handler -> { pv: MetaPreview -> byKey[pv.id]?.let { handler(it) }; Unit } },
                     progress = item.progressFraction.takeIf { it > 0f }?.coerceIn(0.04f, 1f) ?: 0.04f,
                     caption = caption,
+                    hub = null,
                 )
             }
         }

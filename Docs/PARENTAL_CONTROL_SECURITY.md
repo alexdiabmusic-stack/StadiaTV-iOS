@@ -77,8 +77,6 @@ Supabase's security advisor reports, by design:
 What is **not** yet protected (open gaps):
 
 * System screen mirroring and AirPlay from Control Center can't be blocked by an app; the AirPlay switch has no effect.
-* Streaming hubs set to "approved titles only" aren't filtered down to approved titles yet (the hub on/off and per-hub
-  blocks are enforced).
 * Live TV list filtering is built but has not been watched working (no IPTV playlist on the test device); the player gate
   still judges every channel, including in-player channel switches.
 * Browse filtering and every control above cover the shared Compose app only (iPhone, iPad, Android phone). The Fire TV and

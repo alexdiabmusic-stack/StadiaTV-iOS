@@ -61,10 +61,10 @@ Kids, 7+, 1 h a day, exit-locked. Test title: Gilmore Girls (US TV-14).
 | 32 | After 30, open Family Center inside Settings | Stays open and unlocked | Pass | Screen: "Unlocked for 10 minutes" |
 | 32b | From 32, tap Home, then open Settings again | Grown-ups page (shown over Family Center) | Pass | Screen |
 | 33 | Parent unlocks Family Center on an adult profile, switches to the kids profile, opens Settings | Grown-ups page | Fixed → Pass | Screen; switching to the adult profile first asked for the PIN |
-| 34 | Hubs, See all, collection pages, details rails, library shelves | Filtered | Built, not run | |
+| 34 | Hubs, See all, collection pages, details rails, library shelves | Filtered | Hubs: Pass (see 50 to 55). Others: built, not run | |
 | 35 | Live TV guide and channel lists | Filtered by guide mode | Built, not run (no IPTV playlist on the simulator) | |
 
-All 46 unit tests passed on 2026-12-07 (`FamilyPolicyEngineTest` 28, `FamilyScreenTimeAndPinTest` 13, `TitleRatingsTest` 5).
+All 50 unit tests passed on 2026-12-07 (`FamilyPolicyEngineTest` 29, `FamilyScreenTimeAndPinTest` 13, `FamilyPolicySerializationTest` 3, `TitleRatingsTest` 5).
 
 ### Banner Kids, feature switches and modes (Kids 7+ profile "Ariana", build of 2026-12-07)
 
@@ -85,3 +85,16 @@ All 46 unit tests passed on 2026-12-07 (`FamilyPolicyEngineTest` 28, `FamilyScre
 | 48 | Calm / Bedtime modes | No self-playing previews; Bedtime also no next-episode countdown | Unit | `bedtimeAndCalmModesStopAutoplay` |
 | 49 | Casting, PiP, playback speed, skip intro off | Controls left out of the player | Built, not run | |
 
+### Hubs, title rules and activity (profile "Ariana" switched to Teen, build of 2026-12-07)
+
+| # | Case | Expected | Result | Evidence |
+|---|---|---|---|---|
+| 50 | Teen Home | Streaming Services row shown (hidden on Kids) | Pass | Screen |
+| 51 | Disney+ set to "approved titles only", nothing approved | No titles; a note and "Nothing approved here yet"; no endless loading | Failed (placeholders never cleared, blank gap) → Fixed → Pass | Screen; SQL `approvedOnlyHubs` ["disney"] |
+| 52 | Parent searches "Zootopia" in the editor's Titles section | Films and series with poster, kind and year | Pass | Screen |
+| 53 | Allow Zootopia 2, block Zootopia (2016), Save | Saved; lists "Always allowed" and "Blocked" | Pass | SQL: version 8, `approved` movie:1084242, `blocked` movie:269149, both names in `titleNames` |
+| 54 | Teen searches "Zootopia" | Zootopia 2 shown; the blocked PG film hidden although Teen allows PG | Pass | Screen |
+| 55 | Teen opens the approved-only Disney+ hub after 53 | Hero and every row show only Zootopia 2 | Pass | Screen |
+| 56 | Activity summary, 10 min over 7 days | "10 min watched", "About 1 min a day", Most watched list | Pass | Screen |
+| 57 | Clear viewing history / Delete history older than 30 days | Past rows gone, rules and today's minutes kept | Built, not run | `family_clear_profile_history` applied (migration 003) |
+| 58 | Engine: approved-only hub, title names never decide | Unit | Pass | `approvedOnlyHubShowsOnlyApprovedTitles`, `titleNamesNeverChangeADecision` |

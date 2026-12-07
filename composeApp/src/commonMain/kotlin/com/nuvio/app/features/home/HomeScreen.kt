@@ -1718,7 +1718,11 @@ fun HomeScreen(
                                     com.nuvio.app.features.providerhub.HomeStyledRowContent(homeStyle, row.title, styled, onPosterClick, onPosterLongClick)
                                 }
                             } else {
-                                item(key = row.lazyKey, contentType = row.contentType) { row.content(this) }
+                                item(key = row.lazyKey, contentType = row.contentType) {
+                                    // Family rules: a row whose titles are all hidden for this profile draws nothing, not a bare header.
+                                    val shown = styled?.let { com.nuvio.app.features.family.FamilyBrowse.visible(it.items) }
+                                    if (styled == null || styled.items.isEmpty() || !shown.isNullOrEmpty()) row.content(this)
+                                }
                             }
                         }
                     }

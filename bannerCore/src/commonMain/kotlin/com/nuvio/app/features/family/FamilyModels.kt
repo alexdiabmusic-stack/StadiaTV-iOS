@@ -216,6 +216,8 @@ data class ProfilePolicy(
     val blockedHubs: Set<String> = emptySet(),
     val approvedOnlyHubs: Set<String> = emptySet(),
     val hiddenCharacterHubs: Set<String> = emptySet(),
+    /** Display names for the titles in [blocked] and [approved] (keyed by [ContentRef.toString]); never used for decisions. */
+    val titleNames: Map<String, String> = emptyMap(),
     /** Region whose certificates are preferred (ISO 3166-1, e.g. "CA"). */
     val ratingRegion: String = "US",
     /** Leaving the profile needs the household PIN. */

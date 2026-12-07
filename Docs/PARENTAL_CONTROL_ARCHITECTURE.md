@@ -75,8 +75,21 @@ Episodes use the series certificate, marked `SeriesLevel`, because per-episode c
 * **Collection cards** have no certificate: a card is judged by the title its artwork and logo come from (`art`, else
   `logo`, else the first title in its story order) and hidden when it names none. Lists of cards are filtered in the Home
   rail and search; `ExploreCollectionCard` refuses to draw a hidden card as a backstop for the collections browser grids.
+* **Hubs.** Lists inside a streaming hub pass the hub's key, so a hub set to "approved titles only" shows a title only when the
+  parent has allowed it (the profile's `approved` set, or an approval that covers it). Decisions are cached per hub, so the
+  same title can be shown on Home and hidden in that hub. Home styled as a streaming service passes no hub key. A hub page
+  skips rows that come out empty, stops asking for more after 18 rows with nothing to show, and then says so; a row inside
+  a hub stops paging after 60 titles if none is visible.
 * Titles that need a parent's approval are hidden in browse like blocked ones; a child can still ask from the blocked screen
   (reached from a deep link or a title a parent shared), not from a browse row.
+
+## Parent title rules
+
+The profile editor's "Titles" section (`FamilyCenterPage.TitleRules`) searches films and series with
+`bannerCore/.../family/FamilyTitleSearch.kt` (multi-search, adult results excluded) and adds the chosen title to the
+profile's `approved` or `blocked` set as `ContentRef.movie` / `ContentRef.series`. `ProfilePolicy.titleNames` stores a
+display name for each, keyed by `ContentRef.toString()`, so the lists can be shown without another lookup; names are never
+used in a decision (unit-tested). Changes are saved with the rest of the policy (one version bump).
 
 ## Data flow
 
@@ -108,5 +121,11 @@ Settings › Family Center (parent, PIN)          Player / profile switch (any p
 * The device keeps the last snapshot (policies, approvals, usage, pauses) so restrictions keep working offline.
 
 ## Migration
+
+Backend migrations live in `family-backend/migrations/`: `001` schema and functions, `002` fixes, `003`
+`family_clear_profile_history` (removes one profile's past viewing and decided requests, keeps its rules and today's
+minutes so clearing can't hand out extra screen time).
+
+Policies stored before a field existed decode with that field's default (`titleNames` included; unit-tested).
 
 A profile with no stored policy is an unrestricted Adult profile, the same as before the feature. A device that is not in a household takes the fast path everywhere (no lookups, no change in behaviour).

@@ -125,6 +125,19 @@ class FamilyPolicyEngineTest {
         assertTrue(ParentalPolicyEngine.evaluateContentAccess(movie(8, "G"), ctx(p)).allowed)
     }
 
+    @Test fun approvedOnlyHubShowsOnlyApprovedTitles() {
+        val p = kids.copy(approvedOnlyHubs = setOf("disney"))
+        val viaHub = movie(9, "G").copy(viaHub = "disney")
+        assertEquals(ReasonCode.HubApprovedOnly, ParentalPolicyEngine.evaluateContentAccess(viaHub, ctx(p)).reason)
+        // The same title outside the hub, and other hubs, follow the usual rules.
+        assertTrue(ParentalPolicyEngine.evaluateContentAccess(viaHub.copy(viaHub = null), ctx(p)).allowed)
+        assertTrue(ParentalPolicyEngine.evaluateContentAccess(viaHub.copy(viaHub = "netflix"), ctx(p)).allowed)
+        // A permanent approval or an approval for the title lets it through the hub.
+        assertTrue(ParentalPolicyEngine.evaluateContentAccess(viaHub, ctx(p.copy(approved = setOf(viaHub.ref)))).allowed)
+        val a = ContentApproval("a", 2, viaHub.ref, ApprovalScope.Always, createdAtMs = now)
+        assertTrue(ParentalPolicyEngine.evaluateContentAccess(viaHub, ctx(p, a)).allowed)
+    }
+
     @Test fun approvedOnlyModeNeedsApproval() {
         val p = little.copy(catalogMode = CatalogMode.ApprovedOnly)
         val t = movie(9, "G")

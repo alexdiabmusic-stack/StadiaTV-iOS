@@ -1,6 +1,8 @@
 package com.nuvio.app.features.family
 
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -155,6 +157,7 @@ private fun FamilyCenterPage(isTablet: Boolean) {
                     WatchingNowSection(state, isTablet)
                     ProfilesSection(state, isTablet)
                     DevicesSection(state, isTablet)
+                    ActivitySection(state, isTablet)
                     SecuritySection(state, isTablet)
                 } else {
                     LockedProfilesSection(state, isTablet)
@@ -460,6 +463,16 @@ private fun ProfileEditor(profile: NuvioProfile, policy: ProfilePolicy, state: F
                     Chip(p.name, hidden, onClick = { draft = draft.copy(blockedHubs = if (hidden) draft.blockedHubs - key else draft.blockedHubs + key) })
                 }
             }
+            val openHubs = com.nuvio.app.features.providerhub.StreamingProviders.all.filter { it.id.key !in draft.blockedHubs }
+            if (openHubs.isNotEmpty()) {
+                ChipGroup("Approved titles only", "In these hubs, this profile sees only titles you have approved") {
+                    openHubs.forEach { p ->
+                        val key = p.id.key
+                        val on = key in draft.approvedOnlyHubs
+                        Chip(p.name, on, onClick = { draft = draft.copy(approvedOnlyHubs = if (on) draft.approvedOnlyHubs - key else draft.approvedOnlyHubs + key) })
+                    }
+                }
+            }
         }
         if (f.characterBrowsing && draft.usesKidsInterface) {
             ChipGroup("Hidden characters", "Tap a character to take it off this profile's Home") {
@@ -470,6 +483,7 @@ private fun ProfileEditor(profile: NuvioProfile, policy: ProfilePolicy, state: F
                 }
             }
         }
+        TitleRules(draft) { draft = it }
         SubHeader("Modes")
         Switch("Calm mode: no previews that play by themselves", draft.sensoryFriendly, isTablet) { draft = draft.copy(sensoryFriendly = it) }
         Switch("Bedtime mode: no previews and no next episode on its own", draft.bedtimeMode, isTablet) { draft = draft.copy(bedtimeMode = it) }
@@ -548,6 +562,71 @@ private fun ProfileEditor(profile: NuvioProfile, policy: ProfilePolicy, state: F
                     }
                     TextButton(onClick = { scope.launch { FamilyRepository.revokeApproval(a.id) } }) { Text("Remove") }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Titles a parent always allows or always blocks for this profile, found by searching. Saved with the rest of the profile's
+ * rules; the engine matches them by TMDB id, so a series covers every season and episode.
+ */
+@Composable
+private fun TitleRules(draft: ProfilePolicy, onChange: (ProfilePolicy) -> Unit) {
+    val tokens = MaterialTheme.nuvio
+    var query by remember { mutableStateOf("") }
+    var hits by remember { mutableStateOf<List<FamilyTitleHit>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    LaunchedEffect(query) {
+        if (query.trim().length < 2) { hits = emptyList(); return@LaunchedEffect }
+        delay(400)
+        searching = true
+        hits = FamilyTitleSearch.search(query)
+        searching = false
+    }
+    fun name(ref: ContentRef) = draft.titleNames[ref.toString()] ?: ref.key
+    fun set(ref: ContentRef, name: String, allow: Boolean?) {
+        val k = ref.toString()
+        onChange(
+            draft.copy(
+                approved = if (allow == true) draft.approved + ref else draft.approved - ref,
+                blocked = if (allow == false) draft.blocked + ref else draft.blocked - ref,
+                titleNames = if (allow == null) draft.titleNames - k else draft.titleNames + (k to name),
+            ),
+        )
+    }
+    SubHeader("Titles")
+    Note("Search for a film or series to always allow it on this profile, or to block it whatever its rating.")
+    androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { Field("Search titles", query) { query = it } }
+    if (searching && hits.isEmpty()) Note("Searching…")
+    if (!searching && query.trim().length >= 2 && hits.isEmpty()) Note("No titles found.")
+    hits.forEach { hit ->
+        val allowed = hit.ref in draft.approved
+        val blocked = hit.ref in draft.blocked
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            androidx.compose.foundation.layout.Box(
+                Modifier.width(36.dp).height(54.dp).clip(RoundedCornerShape(6.dp)).background(tokens.colors.surface),
+            ) {
+                hit.poster?.let {
+                    coil3.compose.AsyncImage(model = it, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize())
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                Text(hit.name, style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textPrimary, maxLines = 2)
+                Text(listOfNotNull(if (hit.series) "Series" else "Film", hit.year).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = tokens.colors.textMuted)
+            }
+            Chip(if (allowed) "Allowed" else "Allow", allowed, onClick = { set(hit.ref, hit.name, if (allowed) null else true) })
+            Chip(if (blocked) "Blocked" else "Block", blocked, onClick = { set(hit.ref, hit.name, if (blocked) null else false) })
+        }
+    }
+    val titleRefs = { refs: Set<ContentRef> -> refs.filter { it.kind == ContentKind.Movie || it.kind == ContentKind.Series } }
+    listOf("Always allowed" to titleRefs(draft.approved), "Blocked" to titleRefs(draft.blocked)).forEach { (label, refs) ->
+        if (refs.isEmpty()) return@forEach
+        Note(label)
+        refs.sortedBy { name(it).lowercase() }.forEach { ref ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(name(ref), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textPrimary)
+                TextButton(onClick = { set(ref, name(ref), null) }) { Text("Remove") }
             }
         }
     }
@@ -684,6 +763,180 @@ private fun DevicesSection(state: FamilyUiState, isTablet: Boolean) {
                 }
             }
         }
+    }
+}
+
+// -------------------------------------------------------------------------------------------------------- activity
+
+/** One profile's viewing summary, as the server adds it up from the usage records. */
+private data class ActivitySummary(
+    val totalSeconds: Long,
+    val days: List<Pair<String, Long>>,
+    val learningSeconds: Long,
+    val titles: List<Pair<String, Long>>,
+    val devices: List<Pair<String, Long>>,
+    val requests: Map<String, Int>,
+)
+
+private fun parseActivity(o: JsonObject): ActivitySummary {
+    fun arr(key: String) = (o[key] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+    fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
+    fun JsonObject.num(key: String) = (this[key] as? JsonPrimitive)?.longOrNull ?: 0L
+    val days = arr("by_day").mapNotNull { d -> d.text("day")?.let { it to d.num("seconds") } }
+    return ActivitySummary(
+        totalSeconds = days.sumOf { it.second },
+        days = days,
+        learningSeconds = arr("by_kind").filter { it.text("educational") == "true" }.sumOf { it.num("seconds") },
+        titles = arr("top_titles").mapNotNull { t -> t.text("title")?.let { it to t.num("seconds") } }.take(8),
+        devices = arr("by_device").mapNotNull { d -> d.text("device")?.let { it to d.num("seconds") } }.sortedByDescending { it.second },
+        requests = arr("requests").mapNotNull { r -> r.text("status")?.let { it to r.num("n").toInt() } }.toMap(),
+    )
+}
+
+private fun watchedLabel(seconds: Long): String = if (seconds < 60) "less than 1 min" else minutesLabel((seconds / 60).toInt())
+
+/**
+ * Activity and privacy: what a profile watched (only parents who unlocked with the PIN see this), and the household's data
+ * controls. Clearing a profile's history keeps its rules and today's viewing, so it can't be used to lift restrictions or
+ * reset screen time.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ActivitySection(state: FamilyUiState, isTablet: Boolean) {
+    val scope = rememberCoroutineScope()
+    val profiles = rememberProfiles()
+    val role = state.role
+    val canSee = role == HouseholdRole.Owner || role == HouseholdRole.Admin || role == HouseholdRole.Caregiver
+    if (!canSee) return
+    val canManage = role == HouseholdRole.Owner || role == HouseholdRole.Admin
+    val owner = role == HouseholdRole.Owner
+    var profileIndex by remember { mutableStateOf(profiles.firstOrNull { state.snapshot.policies[it.profileIndex]?.isRestricted == true }?.profileIndex ?: profiles.first().profileIndex) }
+    var days by remember { mutableStateOf(7) }
+    var summary by remember { mutableStateOf<ActivitySummary?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
+    var confirmTrim by remember { mutableStateOf(false) }
+    var reload by remember { mutableStateOf(0) }
+    LaunchedEffect(profileIndex, days, reload) {
+        loading = true
+        FamilyRepository.activity(profileIndex, days)
+            .onSuccess { summary = parseActivity(it); message = null }
+            .onFailure { summary = null; message = familyErrorText((it as? FamilyApiException)?.code) }
+        loading = false
+    }
+    val fileLauncher = com.nuvio.app.features.settings.rememberSettingsConfigFileLauncher(
+        onSaved = { message = "Household data saved" },
+        onSaveFailed = { message = "Couldn't save the file" },
+        onLoaded = {},
+        onLoadFailed = {},
+    )
+    val name = profiles.firstOrNull { it.profileIndex == profileIndex }?.name ?: "this profile"
+    SettingsSection("Activity and privacy", isTablet) {
+        SettingsGroup(isTablet) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    profiles.forEach { p -> Chip(p.name, p.profileIndex == profileIndex, onClick = { profileIndex = p.profileIndex }) }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(7 to "Last 7 days", 30 to "Last 30 days").forEach { (d, label) -> Chip(label, days == d, onClick = { days = d }) }
+                }
+                val s = summary
+                when {
+                    loading && s == null -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                    s == null -> Unit
+                    s.totalSeconds == 0L -> Note("Nothing watched on $name in this period.")
+                    else -> {
+                        Text("${watchedLabel(s.totalSeconds)} watched", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.nuvio.colors.textPrimary)
+                        val perDay = s.totalSeconds / days
+                        val extras = buildList {
+                            add(if (perDay < 60) "under 1 min a day" else "about ${watchedLabel(perDay)} a day")
+                            if (s.learningSeconds > 0) add("${watchedLabel(s.learningSeconds)} of it learning")
+                        }
+                        Text(extras.joinToString(" · ").replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.nuvio.colors.textMuted)
+                        if (s.titles.isNotEmpty()) {
+                            SubHeader("Most watched")
+                            s.titles.forEach { (title, sec) -> ActivityLine(title, watchedLabel(sec)) }
+                        }
+                        if (s.days.size > 1) {
+                            SubHeader("By day")
+                            s.days.takeLast(7).reversed().forEach { (day, sec) -> ActivityLine(day, watchedLabel(sec)) }
+                        }
+                        if (s.devices.size > 1) {
+                            SubHeader("By device")
+                            s.devices.forEach { (device, sec) -> ActivityLine(device, watchedLabel(sec)) }
+                        }
+                        val asked = s.requests.values.sum()
+                        if (asked > 0) {
+                            val approved = s.requests["approved"] ?: 0
+                            Text("Asked a grown-up $asked ${if (asked == 1) "time" else "times"}, $approved allowed", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.nuvio.colors.textMuted)
+                        }
+                    }
+                }
+                HorizontalDivider(thickness = MaterialTheme.nuvio.borders.hairline, color = MaterialTheme.nuvio.colors.borderSubtle)
+                Note("Viewing history stays in your household's account. Only grown-ups with the PIN can see it.")
+                if (canManage) {
+                    SecondaryButton("Clear $name's viewing history", Modifier.fillMaxWidth()) { confirmClear = true }
+                    SecondaryButton("Delete history older than 30 days", Modifier.fillMaxWidth()) { confirmTrim = true }
+                }
+                if (owner) {
+                    SecondaryButton("Download the household's data", Modifier.fillMaxWidth()) {
+                        scope.launch {
+                            FamilyRepository.exportData()
+                                .onSuccess { fileLauncher.save("bannertv-family-data.json", it) }
+                                .onFailure { message = familyErrorText((it as? FamilyApiException)?.code) }
+                        }
+                    }
+                }
+                message?.let { Note(it) }
+            }
+        }
+    }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Clear $name's history?") },
+            text = { Text("Past viewing records and answered requests are deleted. $name's rules and approvals stay, and today's viewing still counts towards today's time.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    scope.launch {
+                        FamilyRepository.clearProfileHistory(profileIndex)
+                            .onSuccess { message = "History cleared"; reload++ }
+                            .onFailure { message = familyErrorText((it as? FamilyApiException)?.code) }
+                    }
+                }) { Text("Clear") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+        )
+    }
+    if (confirmTrim) {
+        AlertDialog(
+            onDismissRequest = { confirmTrim = false },
+            title = { Text("Delete older history?") },
+            text = { Text("Viewing records older than 30 days are deleted for every profile in the household. This can't be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmTrim = false
+                    scope.launch {
+                        FamilyRepository.trimHistory(30)
+                            .onSuccess { message = "Older history deleted"; reload++ }
+                            .onFailure { message = familyErrorText((it as? FamilyApiException)?.code) }
+                    }
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { confirmTrim = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun ActivityLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.nuvio.colors.textPrimary, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.nuvio.colors.textMuted)
     }
 }
 

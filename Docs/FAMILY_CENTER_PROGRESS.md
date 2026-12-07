@@ -9,16 +9,16 @@ have no family code yet.
 
 | # | Milestone | Status |
 |---|---|---|
-| 1 | Policy engine and data model | **Done.** Engine, certificates, screen time, approvals, PIN and presets in `bannerCore`; 46 unit tests |
-| 2 | Household backend | **Done.** `family-backend/migrations/001` and `002` applied to the live project. Exercised through the app: create, PIN session, policy save, request, decide, grant, consume, usage, pause. Pairing, join and server PIN lockout are built but not exercised |
+| 1 | Policy engine and data model | **Done.** Engine, certificates, screen time, approvals, PIN and presets in `bannerCore`; 50 unit tests (engine 29, screen time and PIN 13, policy serialization 3, ratings 5) |
+| 2 | Household backend | **Done.** `family-backend/migrations/001`, `002` and `003` applied to the live project. Exercised through the app: create, PIN session, policy save, request, decide, grant, consume, usage, pause. Pairing, join and server PIN lockout are built but not exercised |
 | 3 | Universal playback enforcement | **Done for the Compose app.** Verified: Continue Watching launch, next episode inside the player (now the blocked screen), profile switching including after a relaunch, and the stream picker check (a paused or blocked title stops before any source list). Built, not verified: external players, downloads, deep links, live channels and in-player channel switches |
 | 4 | Screen time | **Partly verified.** Counting, upload and "Pause watching" from Family Center verified. Warnings, limit stop, grace and the trusted clock are covered by unit tests only |
-| 5 | Family Center (parent) | **Built; core verified.** Verified: household setup (now opens unlocked), recovery code, unlock, PIN reset, profile editor with the new feature, hub, character, Live TV and mode switches (SQL version bump checked), Requests, audit, Pause / Resume watching, delete household. Built, not verified: join/pair, Devices, Watching now, change PIN. Not built: the step-by-step profile wizard, an Overview of live sessions, Preview as Child, approve/block from a parent search |
+| 5 | Family Center (parent) | **Built; core verified.** Verified: household setup (now opens unlocked), recovery code, unlock, PIN reset, profile editor with the new feature, hub, character, Live TV and mode switches (SQL version bump checked), Requests, audit, Pause / Resume watching, delete household. Built, not verified: join/pair, Devices, Watching now, change PIN. Verified since: the editor's "Titles" section, where a parent searches for a film or series and taps Allow or Block. Zootopia 2 allowed and Zootopia (2016) blocked on a Teen profile, saved as policy version 8 with names stored for display. Not built: the step-by-step profile wizard, an Overview of live sessions, Preview as Child |
 | 6 | Ask a parent | **Done, verified.** Child request from the blocked screen; parent decides with a scope; "allow with PIN" creates and consumes a one-viewing approval for exactly that episode |
-| 7 | Browse filtering | **Built; mostly verified.** `FamilyBrowse` filters Home rows, Continue Watching, Top 10, hero, search, collection cards, hubs, collections, See all, details rails and library shelves. `FamilyLive` filters the Live TV channel lists, guide, search and the in-player channel list by guide mode. Verified on Kids 7+: Home, search, collection cards, character hubs. Built, not verified: Live TV filtering (no IPTV playlist on the test device), hub pages. Not done: hubs set to "approved titles only" |
+| 7 | Browse filtering | **Built; mostly verified.** `FamilyBrowse` filters Home rows, Continue Watching, Top 10, hero, search, collection cards, hubs, collections, See all, details rails and library shelves. `FamilyLive` filters the Live TV channel lists, guide, search and the in-player channel list by guide mode. Verified on Kids 7+: Home, search, collection cards, character hubs. Verified on Teen: streaming hub pages (hero, rows, Continue Watching), hubs set to "approved titles only" (empty Disney+ hub with a "Nothing approved here yet" message; after a parent allowed Zootopia 2 the hub's hero and every row showed only that title), a parent-blocked PG film hidden from search. Built, not verified: Live TV filtering (no IPTV playlist on the test device) |
 | 8 | Banner Kids | **Built; verified.** Kids Home (greeting, Continue Watching, Characters rail of 17 franchise hubs, family rows; Little kids get preschool first), kids Search with family chips and no mood cards, tabs that disappear live when a feature is switched off (Search, Live TV, Sports), Settings gate. All seen on the simulator |
 | 9 | Modes | **Partly built.** Calm mode (no self-playing previews) and Bedtime mode (no previews, no autoplay of the next episode or movie) are in the engine, unit-tested and switchable in the editor; the details-page trailer follows them. Not built: Family Mode (a shared watching profile), Educational mode, guest kids profiles, parent-made playlists |
-| 10 | Activity and privacy | **Backend only.** `family_activity`, `family_export`, `family_delete_profile_data` and `family_trim_history` exist and are wired in `FamilyRepository`; no screens |
+| 10 | Activity and privacy | **Built; summary verified.** Family Center "Activity and privacy": per-profile minutes for 7 or 30 days, a per-day average and the most-watched titles (verified: 10 min over 7 days shows "About 1 min a day"), "Clear viewing history" (new `family_clear_profile_history`, migration 003, which keeps the profile's rules and today's minutes) and "Delete history older than 30 days". Built, not verified: the two delete buttons, data export |
 | 11 | Platforms and release | **Not started.** No Fire TV or Mac work; no release build made with this feature |
 
 ### Feature switches and where they are enforced
@@ -85,6 +85,15 @@ never the only protection: the action itself is checked where it happens.
 19. **The Download button showed on a kids details page with downloads off.** Hidden, and the repository refuses.
 20. **Character hubs were missing from Kids Home.** Collections without an art title were hidden; their art title is now
     resolved from the collection's own titles. Verified: all 17 hubs shown.
+22. **Restricted hub pages never finished loading.** When every title in a row was hidden, the row kept its placeholder and
+    the page kept asking for more rows without end, leaving a blank gap. Emptied rows are now skipped, the page stops after
+    18 rows with nothing to show and says so, and a "nothing here for this profile" message replaces the spinner. Verified.
+23. **Home styled as a streaming service applied that service's hub rules.** Cards on a Home styled as Disney+ were judged
+    as if they were inside the Disney+ hub, so an "approved titles only" Disney+ setting would have emptied Home. Home cards
+    are now judged without a hub.
+24. **A fully filtered row paged through the whole catalogue.** A row whose titles were all hidden kept loading pages to find
+    one to show. It now stops after 60 titles.
+25. **Per-day wording.** Under one minute a day read as "About 0 min a day"; it now says "under 1 min a day".
 21. **Kids Home went blank after a tab was hidden live.** Hiding Search rebuilt the native iOS tab bar, which made new
     Compose hosts that kept their first frame. Hidden tabs now drop out of the bar in place. Verified, hiding and restoring.
 
@@ -94,5 +103,5 @@ See "Known rough edges" in `PARENTAL_CONTROL_ARCHITECTURE.md` and "open gaps" in
 
 ## Not production ready
 
-Milestones 10 and 11 are not built, 9 is partial, several parent screens have never been exercised, and nothing has run on a real device or
+Milestone 11 is not built, 9 is partial, 10 is built but its delete and export actions are not verified, several parent screens have never been exercised, and nothing has run on a real device or
 the Fire TV. Treat this as a working foundation, not a releasable feature.

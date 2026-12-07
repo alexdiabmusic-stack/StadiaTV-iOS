@@ -54,6 +54,8 @@ internal class HubPageState(val provider: StreamingProvider, val page: HubPage) 
     var fromSnapshot by mutableStateOf(false)
     var loadingRows by mutableStateOf(false)
     var finished by mutableStateOf(false)
+    /** Goes up each time the page's opening work ends, so a page waiting at its end asks for the next rows again. */
+    var settled by mutableStateOf(0)
     var failed by mutableStateOf(false)
     val listState = LazyListState()
     val heroPage = mutableStateOf(0)
@@ -181,7 +183,11 @@ internal object HubLoader {
                 ProviderHubEngine.saveSnapshot(ctx, state.page, first.map { HubRowResult(it.def, it.title, it.subtitle, it.items, it.exhausted) })
                 // Continue Watching / My List (many availability checks) and brand logos wait until the rows are up.
                 launch { loadLogos(state) }
-                loadPersonal(state, ctx, profile)
+                try {
+                    loadPersonal(state, ctx, profile)
+                } finally {
+                    state.settled++
+                }
             }
         }
     }

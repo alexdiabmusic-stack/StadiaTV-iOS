@@ -50,6 +50,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.mutableIntStateOf
@@ -276,9 +277,33 @@ private fun HubPageContent(
     val t = provider.theme
     val listState = state.listState
     val rows = state.rows
+    // Family rules: a hub a parent set to "approved titles only" says so, and says so plainly when nothing in it is approved yet.
+    val hubKey = provider.id.key
+    val approvedOnly = com.nuvio.app.features.family.rememberRestrictedPolicy()?.let { hubKey in it.approvedOnlyHubs } == true
+    // For a profile with rules, rows (and the hero) whose titles are all hidden get no list item at all, so the page doesn't
+    // fill with the gaps between empty items.
+    val restricted = com.nuvio.app.features.family.FamilyBrowse.rememberRestrictedProfile() != null
+    val heroes = com.nuvio.app.features.family.FamilyBrowse.visibleBy(state.heroes, hub = hubKey) { it.preview }
+    val emptiedRows = mutableSetOf<String>()
+    var allJudged = true
+    if (restricted) rows.forEach { row ->
+        key(row.def.id) {
+            if (row.items.isNotEmpty() && com.nuvio.app.features.family.FamilyBrowse.visible(row.items, hub = hubKey).isEmpty()) {
+                emptiedRows += row.def.id
+                if (!com.nuvio.app.features.family.FamilyBrowse.allHidden(row.items, hub = hubKey)) allJudged = false
+            }
+        }
+    }
+    // Nothing on the page for this profile, and every title on it already judged (not merely still being looked up).
+    val nothingShown = restricted && allJudged && heroes.isEmpty() && rows.all { it.items.isEmpty() || it.def.id in emptiedRows }
+    // The plan runs to a hundred rows or more; when the first stretch of it shows this profile nothing, the rest won't either,
+    // so the page stops fetching instead of loading (and rating) the whole catalogue.
+    val gaveUp = nothingShown && rows.size >= HUB_EMPTY_GIVE_UP_ROWS
     // Near the end of what is loaded, the next rows of the plan are fetched: the page goes on as long as the plan does.
-    LaunchedEffect(state, rows.size) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
+    // Also asked again whenever a load ends, so a page whose new rows were all hidden by family rules doesn't stop at a placeholder.
+    LaunchedEffect(state, rows.size, gaveUp) {
+        if (gaveUp) return@LaunchedEffect
+        snapshotFlow { Triple(listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0, state.loadingRows, state.settled) }.collect { (last, _, _) ->
             if (last >= listState.layoutInfo.totalItemsCount - 4) HubLoader.more(state, profile)
         }
     }
@@ -309,17 +334,31 @@ private fun HubPageContent(
         if (largeTitle != null) item(key = "large-title") {
             Text(largeTitle, style = TextStyle(fontSize = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp), color = t.ink, modifier = Modifier.padding(horizontal = 16.dp).sideSafe())
         }
-        if (showHero && state.heroes.isNotEmpty()) item(key = "hero") {
-            HubHero(provider, state.heroes, state.heroPage, screenWidth, screenHeight, heroTopInset, onPosterClick)
+        // Family rules: the hero only features titles the profile may see through this hub.
+        if (showHero && heroes.isNotEmpty()) item(key = "hero") {
+            HubHero(provider, heroes, state.heroPage, screenWidth, screenHeight, heroTopInset, onPosterClick)
         }
         if (showHero && provider.id == StreamingProviderId.DisneyPlus && state.page.kind == HubPageKind.Home) item(key = "brands-grid") {
             HubBrandGrid(provider, state.brandLogos, onBrand)
+        }
+        if ((state.finished || gaveUp) && nothingShown && !state.failed) item(key = "nothing-for-profile") {
+            if (approvedOnly) {
+                HubMessage(provider, "Nothing approved here yet", "Only titles a grown-up has approved show in ${provider.name}. Ask a grown-up to approve something.", null) {}
+            } else {
+                HubMessage(provider, "Nothing to watch here on this profile", "None of these titles fit this profile's rules.", null) {}
+            }
+        } else if (approvedOnly) item(key = "approved-only") {
+            Text(
+                "Only titles a grown-up has approved show here.",
+                style = TextStyle(fontSize = 13.sp), color = t.ink2,
+                modifier = Modifier.padding(horizontal = 16.dp).sideSafe(),
+            )
         }
         if (state.page.kind != HubPageKind.NewAndHot && state.continueWatching.isNotEmpty()) item(key = "continue") {
             HubContinueRow(provider, state.continueWatching, if (provider.id == StreamingProviderId.Netflix) "Continue Watching for ${profileName()}" else "Continue Watching", screenWidth, onPosterClick, onPosterLongClick)
         }
         rows.forEachIndexed { index, row ->
-            item(key = "row:" + row.def.id) {
+            if (row.def.id !in emptiedRows) item(key = "row:" + row.def.id) {
                 HubCatalogRow(provider, row, screenWidth, onSeeAll = { onSeeAll(row) }, onClick = onPosterClick, onLongClick = onPosterLongClick)
             }
             if (index == brandRowAfter) item(key = "brands-row") {
@@ -339,6 +378,7 @@ private fun HubPageContent(
             state.failed -> item(key = "failed") {
                 HubMessage(provider, "Nothing to show right now", "The catalogue couldn't be loaded. Check the connection and try again.", "Try Again", onRetry)
             }
+            gaveUp -> Unit
             rows.isEmpty() || state.loadingRows || (!state.finished && !state.fromSnapshot) -> item(key = "loading") { HubSkeleton(provider, screenWidth) }
         }
         if (state.finished) item(key = "footer") { HubFooter(provider, state, onRegion) }
@@ -791,3 +831,6 @@ private fun RegionSheet(p: StreamingProvider, onPick: (String) -> Unit, onDismis
         }
     }
 }
+
+/** Rows loaded with nothing in them for the profile before a hub page stops fetching more. */
+private const val HUB_EMPTY_GIVE_UP_ROWS = 18

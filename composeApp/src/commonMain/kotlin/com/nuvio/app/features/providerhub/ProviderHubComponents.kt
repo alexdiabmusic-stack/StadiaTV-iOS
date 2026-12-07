@@ -166,8 +166,10 @@ internal fun HubPosterCard(
     badge: String?,
     onClick: (MetaPreview) -> Unit,
     onLongClick: ((MetaPreview) -> Unit)?,
+    /** The hub the card is shown in, for family rules; null when hub artwork is only used as a look (Home style). */
+    hub: String? = p.id.key,
 ) {
-    if (com.nuvio.app.features.family.FamilyBrowse.hides(item)) return
+    if (com.nuvio.app.features.family.FamilyBrowse.hides(item, hub = hub)) return
     val radius = p.posterCornerDp.dp
     Column(
         Modifier.width(width).clip(RoundedCornerShape(radius)).background(p.theme.card)
@@ -202,7 +204,10 @@ internal fun HubLandscapeCard(
     onLongClick: ((MetaPreview) -> Unit)?,
     progress: Float? = null,
     caption: String? = null,
+    /** The hub the card is shown in, for family rules; null when hub artwork is only used as a look (Home style). */
+    hub: String? = p.id.key,
 ) {
+    if (com.nuvio.app.features.family.FamilyBrowse.hides(item, hub = hub)) return
     val radius = (p.posterCornerDp + 2).dp
     Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
@@ -245,7 +250,10 @@ internal fun HubTop10Card(
     posterWidth: Dp,
     onClick: (MetaPreview) -> Unit,
     onLongClick: ((MetaPreview) -> Unit)?,
+    /** The hub the card is shown in, for family rules; null when hub artwork is only used as a look (Home style). */
+    hub: String? = p.id.key,
 ) {
+    if (com.nuvio.app.features.family.FamilyBrowse.hides(item, hub = hub)) return
     val radius = p.posterCornerDp.dp
     if (p.id == StreamingProviderId.AppleTv) {
         // Apple: the rank inside the card's corner, the genre under the card (never over the artwork's own title).
@@ -323,11 +331,14 @@ internal fun HubCatalogRow(
 ) {
     val layout = effectiveLayout(p, row.def)
     val width = cardWidth(layout, screenWidth)
-    val items = com.nuvio.app.features.family.FamilyBrowse.visible(row.items)
+    // Judged as reached through this hub, so a hub a parent set to "approved titles only" shows only those.
+    val items = com.nuvio.app.features.family.FamilyBrowse.visible(row.items, hub = p.id.key)
     val listState = row.listState
     LaunchedEffect(row, items.size) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
-            if (last >= items.size - 5 && !row.exhausted) HubLoader.moreTitles(row)
+            // A row the profile's rules empty entirely stops paging after a few pages instead of fetching the whole catalogue.
+            val filteredOut = items.isEmpty() && row.items.size >= FILTERED_ROW_PAGE_LIMIT
+            if (last >= items.size - 5 && !row.exhausted && !filteredOut) HubLoader.moreTitles(row)
         }
     }
     if (items.isEmpty() && row.items.isNotEmpty()) return
@@ -353,6 +364,8 @@ internal fun HubCatalogRow(
 @Composable
 internal fun HubContinueRow(p: StreamingProvider, items: List<HubPersonalItem>, title: String, screenWidth: Dp, onClick: (MetaPreview) -> Unit, onLongClick: ((MetaPreview) -> Unit)?) {
     val width = (screenWidth * 0.46f).coerceIn(170.dp, 260.dp)
+    val items = com.nuvio.app.features.family.FamilyBrowse.visibleBy(items, hub = p.id.key) { it.preview }
+    if (items.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
         HubRowHeader(p, title, null, onSeeAll = null)
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -676,3 +689,6 @@ internal fun HubBrandRow(p: StreamingProvider, title: String, logos: Map<String,
         }
     }
 }
+
+/** How many titles a row fetches before it stops when family rules hide every one of them. */
+private const val FILTERED_ROW_PAGE_LIMIT = 60

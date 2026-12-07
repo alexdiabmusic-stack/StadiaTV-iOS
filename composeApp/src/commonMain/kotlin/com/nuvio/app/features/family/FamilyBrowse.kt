@@ -41,7 +41,8 @@ internal object FamilyBrowse {
     private val _verdicts = MutableStateFlow<Map<String, Verdict>>(emptyMap())
     private val verdicts: StateFlow<Map<String, Verdict>> = _verdicts.asStateFlow()
 
-    private fun key(profileIndex: Int, item: MetaPreview) = "$profileIndex|${item.stableKey()}"
+    /** [hub] is the streaming hub a list is shown in: a hub can be set to show only titles a parent approved. */
+    private fun key(profileIndex: Int, item: MetaPreview, hub: String? = null) = "$profileIndex|${hub.orEmpty()}|${item.stableKey()}"
 
     /** Changes whenever anything that could change a browse decision for [profileIndex] changes. */
     private fun stamp(profileIndex: Int): Int {
@@ -50,20 +51,20 @@ internal object FamilyBrowse {
     }
 
     /** True / false once decided under the current rules; null while the title is still being looked up. */
-    private fun verdict(profileIndex: Int, item: MetaPreview, map: Map<String, Verdict>, stamp: Int): Boolean? =
-        map[key(profileIndex, item)]?.takeIf { it.stamp == stamp }?.visible
+    private fun verdict(profileIndex: Int, item: MetaPreview, map: Map<String, Verdict>, stamp: Int, hub: String? = null): Boolean? =
+        map[key(profileIndex, item, hub)]?.takeIf { it.stamp == stamp }?.visible
 
     /** Looks up every title in [items] that has no current decision (four at a time). */
-    fun request(profileIndex: Int, items: List<MetaPreview>) {
+    fun request(profileIndex: Int, items: List<MetaPreview>, hub: String? = null) {
         val stamp = stamp(profileIndex)
         val map = _verdicts.value
         items.forEach { item ->
-            if (verdict(profileIndex, item, map, stamp) != null) return@forEach
-            val k = key(profileIndex, item)
+            if (verdict(profileIndex, item, map, stamp, hub) != null) return@forEach
+            val k = key(profileIndex, item, hub)
             scope.launch {
                 if (!lock.withLock { inFlight.add("$stamp|$k") }) return@launch
                 try {
-                    val visible = lookups.withPermit { decide(profileIndex, item) }
+                    val visible = lookups.withPermit { decide(profileIndex, item, hub) }
                     _verdicts.update { it + (k to Verdict(stamp, visible)) }
                 } finally {
                     lock.withLock { inFlight.remove("$stamp|$k") }
@@ -73,7 +74,7 @@ internal object FamilyBrowse {
     }
 
     /** The engine's Browse decision for one title. Anything unexpected hides the title (fails closed). */
-    suspend fun decide(profileIndex: Int, item: MetaPreview): Boolean = runCatching {
+    suspend fun decide(profileIndex: Int, item: MetaPreview, hub: String? = null): Boolean = runCatching {
         val policy = FamilyRepository.policyFor(profileIndex)
         val type = when (item.type.lowercase()) {
             "series", "tv", "show" -> "series"
@@ -81,7 +82,7 @@ internal object FamilyBrowse {
             else -> null
         }
         val info = if (type != null && item.id.isNotBlank()) TitleRatings.lookup(item.id, type) else null
-        val facts = TitleRatings.facts(info, region = policy.ratingRegion, fallbackKey = item.stableKey())
+        val facts = TitleRatings.facts(info, region = policy.ratingRegion, viaHub = hub, fallbackKey = item.stableKey())
         ParentalPolicyEngine.evaluateContentAccess(facts, FamilyRepository.context(profileIndex, Surface.Browse)).allowed
     }.getOrDefault(false)
 
@@ -96,22 +97,32 @@ internal object FamilyBrowse {
 
     /** [items] without the titles the active profile can't see. Unchanged for profiles with no rules. */
     @Composable
-    fun visible(items: List<MetaPreview>): List<MetaPreview> = visibleBy(items) { it }
+    fun visible(items: List<MetaPreview>, hub: String? = null): List<MetaPreview> = visibleBy(items, hub = hub) { it }
 
     /**
      * The same filter for lists of anything that names a title (Continue Watching rows, library entries): [preview] says which
      * title an item belongs to (for an episode, its series), and the item is kept only when that title is allowed.
      */
     @Composable
-    fun <T> visibleBy(items: List<T>, previewKey: Any? = null, preview: (T) -> MetaPreview): List<T> {
+    fun <T> visibleBy(items: List<T>, previewKey: Any? = null, hub: String? = null, preview: (T) -> MetaPreview): List<T> {
         val profile = rememberRestrictedProfile() ?: return items
         val map by verdicts.collectAsState()
         val previews = remember(items, previewKey) { items.map(preview) }
         val stamp = stamp(profile)
-        LaunchedEffect(previews, profile, stamp) { request(profile, previews) }
-        return remember(items, previews, map, profile, stamp) {
-            items.filterIndexed { i, _ -> verdict(profile, previews[i], map, stamp) == true }
+        LaunchedEffect(previews, profile, stamp, hub) { request(profile, previews, hub) }
+        return remember(items, previews, map, profile, stamp, hub) {
+            items.filterIndexed { i, _ -> verdict(profile, previews[i], map, stamp, hub) == true }
         }
+    }
+
+    /** True only once every title in [items] has been judged and hidden; false while any is still being looked up. */
+    @Composable
+    fun allHidden(items: List<MetaPreview>, hub: String? = null): Boolean {
+        val profile = rememberRestrictedProfile() ?: return false
+        val map by verdicts.collectAsState()
+        val stamp = stamp(profile)
+        LaunchedEffect(items, profile, stamp, hub) { request(profile, items, hub) }
+        return remember(items, map, profile, stamp, hub) { items.isNotEmpty() && items.all { verdict(profile, it, map, stamp, hub) == false } }
     }
 
     /**
@@ -164,12 +175,12 @@ internal object FamilyBrowse {
 
     /** True when one card must not be drawn for the active profile (a backstop for rows that don't filter their list). */
     @Composable
-    fun hides(item: MetaPreview): Boolean {
+    fun hides(item: MetaPreview, hub: String? = null): Boolean {
         val profile = rememberRestrictedProfile() ?: return false
         val map by verdicts.collectAsState()
         val stamp = stamp(profile)
-        LaunchedEffect(item.stableKey(), profile, stamp) { request(profile, listOf(item)) }
-        return verdict(profile, item, map, stamp) != true
+        LaunchedEffect(item.stableKey(), profile, stamp, hub) { request(profile, listOf(item), hub) }
+        return verdict(profile, item, map, stamp, hub) != true
     }
 }
 

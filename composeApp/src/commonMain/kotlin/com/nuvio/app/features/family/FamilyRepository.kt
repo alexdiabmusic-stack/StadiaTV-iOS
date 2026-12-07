@@ -493,6 +493,13 @@ internal object FamilyRepository {
 
     suspend fun exportData(): Result<String> = admin("family_export").map { it.toString() }
 
+    /** Past viewing records and decided requests for one profile. Its rules stay, and today's viewing still counts. */
+    suspend fun clearProfileHistory(profileIndex: Int): Result<Unit> =
+        admin("family_clear_profile_history", "p_profile" to profileIndex).map { }
+
+    /** Deletes the household's viewing records older than [keepDays] days (the server keeps at least a week). */
+    suspend fun trimHistory(keepDays: Int): Result<Unit> = admin("family_trim_history", "p_keep_days" to keepDays).map { }
+
     suspend fun deleteHousehold(): Result<Unit> = admin("family_delete_household").map { }.onSuccess { leaveLocally() }
 
     // --------------------------------------------------------------------------------------------------- child actions

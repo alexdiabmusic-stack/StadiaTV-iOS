@@ -210,6 +210,8 @@ fun ProviderRowScreen(
         }
     }
     HubSubPage(p, title, onBack) { top, bottom, width ->
+        // Family rules: only titles the profile may see through this hub (Top 10 ranks follow the filtered list).
+        @Suppress("NAME_SHADOWING") val items = com.nuvio.app.features.family.FamilyBrowse.visible(items, hub = p.id.key)
         val columns = gridColumns(width)
         LazyVerticalGrid(
             state = grid,
@@ -310,6 +312,8 @@ fun ProviderBrowseScreen(
     val seriesNoun = if (p.id == StreamingProviderId.DisneyPlus || p.id == StreamingProviderId.HboMax) "Series" else "TV Shows"
     val noun = if (tv) seriesNoun else "Movies"
     HubSubPage(p, "All $noun", onBack) { top, bottom, width ->
+        // Family rules: only titles the profile may see through this hub (Top 10 ranks follow the filtered list).
+        @Suppress("NAME_SHADOWING") val items = com.nuvio.app.features.family.FamilyBrowse.visible(items, hub = p.id.key)
         val columns = gridColumns(width)
         LazyVerticalGrid(
             state = grid,

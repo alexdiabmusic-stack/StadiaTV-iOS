@@ -112,6 +112,14 @@ internal fun LazyListScope.settingsRootContent(
                             isTablet = isTablet,
                             onPageClick = onPageClick,
                         )
+                        SettingsGroupDivider(isTablet = isTablet)
+                        SettingsNavigationRow(
+                            title = "Family Center",
+                            description = com.nuvio.app.features.family.familyCenterSummary(),
+                            icon = SettingsPage.FamilyCenter.icon,
+                            isTablet = isTablet,
+                            onClick = { onPageClick(SettingsPage.FamilyCenter) },
+                        )
                         if (onWatchPartyClick != null) {
                             SettingsGroupDivider(isTablet = isTablet)
                             SettingsNavigationRow(

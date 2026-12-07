@@ -178,6 +178,7 @@ open class MainActivity : AppCompatActivity() {
         PlatformWeTrakrAuthPersistence.initialize(applicationContext)
         com.nuvio.app.features.letterboxd.PlatformLetterboxdSecrets.initialize(applicationContext)
         com.nuvio.app.features.serializd.PlatformSerializdSecrets.initialize(applicationContext)
+        com.nuvio.app.features.family.FamilySecureStore.initialize(applicationContext)
         PlatformWeTrakrSyncStorage.initialize(applicationContext)
         PlatformPublicMetaDbAuthPersistence.initialize(applicationContext)
         PlatformPublicMetaDbSyncStorage.initialize(applicationContext)

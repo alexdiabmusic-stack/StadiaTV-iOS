@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.features.family.familyCenterSettingsContent
 import com.nuvio.app.core.ui.TvDevice
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
@@ -915,6 +916,7 @@ private fun MobileSettingsScreen(
                 SettingsPage.LetterboxdAdvanced -> letterboxdAdvancedSettingsContent(isTablet = false)
                 SettingsPage.Serializd -> serializdSettingsContent(isTablet = false, onAdvancedClick = { onPageChange(SettingsPage.SerializdAdvanced) })
                 SettingsPage.SerializdAdvanced -> serializdAdvancedSettingsContent(isTablet = false)
+                SettingsPage.FamilyCenter -> familyCenterSettingsContent(isTablet = false)
                 SettingsPage.Experience -> experienceSettingsContent(isTablet = false)
             }
         }
@@ -1380,6 +1382,7 @@ private fun TabletSettingsScreen(
                     SettingsPage.LetterboxdAdvanced -> letterboxdAdvancedSettingsContent(isTablet = true)
                     SettingsPage.Serializd -> serializdSettingsContent(isTablet = true, onAdvancedClick = { onPageChange(SettingsPage.SerializdAdvanced) })
                     SettingsPage.SerializdAdvanced -> serializdAdvancedSettingsContent(isTablet = true)
+                    SettingsPage.FamilyCenter -> familyCenterSettingsContent(isTablet = true)
                     SettingsPage.Experience -> experienceSettingsContent(isTablet = true)
                 }
             }

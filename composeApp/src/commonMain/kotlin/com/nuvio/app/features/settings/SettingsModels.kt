@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.FamilyRestroom
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.LiveTv
@@ -289,6 +290,11 @@ internal enum class SettingsPage(
         category = SettingsCategory.Services,
         parentPage = Serializd,
     ),
+    FamilyCenter(
+        titleRes = Res.string.compose_settings_page_family_center,
+        category = SettingsCategory.You,
+        parentPage = Root,
+    ),
     TraktAuthentication(
         titleRes = Res.string.compose_settings_page_tracking,
         category = SettingsCategory.Services,
@@ -357,4 +363,5 @@ internal val SettingsPage.icon: ImageVector
         SettingsPage.LetterboxdAdvanced -> Icons.Default.Star
         SettingsPage.Serializd -> Icons.Default.Star
         SettingsPage.SerializdAdvanced -> Icons.Default.Star
+        SettingsPage.FamilyCenter -> Icons.Default.FamilyRestroom
     }

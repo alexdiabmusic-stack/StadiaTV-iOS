@@ -45,6 +45,7 @@ kotlin {
             implementation(libs.kermit)
             api(libs.kotlinx.serialization.json)
             implementation(libs.kotlinx.atomicfu)
+            implementation(libs.kotlinx.datetime)
             // Account, add-on and catalog data layer
             api(libs.ktor.client.content.negotiation)
             api(libs.ktor.serialization.kotlinx.json)

@@ -115,5 +115,6 @@ internal fun AppEnvironment(
         } else {
             content()
         }
+        com.nuvio.app.features.family.FamilyProfileGateHost()
     }
 }

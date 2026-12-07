@@ -302,6 +302,16 @@ internal fun AppGate(
             val profile = ProfileRepository.state.value.profiles
                 .firstOrNull { it.profileIndex == profileIndex }
                 ?: return@collect
+            if (com.nuvio.app.features.family.FamilyProfileGate.needsParent(profile.profileIndex)) {
+                com.nuvio.app.features.family.FamilyProfileGate.guard(profile.profileIndex) {
+                    appGateController.beginContentReload()
+                    ProfileRepository.selectProfile(profile.profileIndex)
+                    SyncManager.pullAllForProfile(profile.profileIndex)
+                    gateScreen = AppGateScreen.Main.name
+                    onActivate?.invoke(AppScreenTab.Home)
+                }
+                return@collect
+            }
             autoSkipProfileSelection = false
             beginProfileTransition(profile)
             skipProfileSelectionEnterAnimation = true
@@ -353,7 +363,7 @@ internal fun AppGate(
             ?.takeUnless { it.pinEnabled }
     }
 
-    fun selectProfile(profile: NuvioProfile, sync: Boolean) {
+    fun selectProfile(profile: NuvioProfile, sync: Boolean) = com.nuvio.app.features.family.FamilyProfileGate.guard(profile.profileIndex) {
         if (!renderMainContent) {
             appGateController?.beginContentReload()
         }

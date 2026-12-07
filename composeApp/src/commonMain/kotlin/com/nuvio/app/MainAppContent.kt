@@ -589,7 +589,7 @@ internal fun MainAppContent(
     var profileSwitchLoading by remember { mutableStateOf(false) }
 
     val onNavigationProfileSelected: (NuvioProfile) -> Unit = { profile ->
-        if (profile.profileIndex != ProfileRepository.state.value.activeProfile?.profileIndex) {
+        if (profile.profileIndex != ProfileRepository.state.value.activeProfile?.profileIndex) com.nuvio.app.features.family.FamilyProfileGate.guard(profile.profileIndex) {
             profileSwitchLoading = true
             NativeTabBridge.publishTabBarVisible(false)
             activateTab(AppScreenTab.Home)
@@ -665,6 +665,7 @@ internal fun MainAppContent(
         if (!ownsAppRuntime) return@LaunchedEffect
         InAppLogger.info("App/Runtime", "Starting main app runtime services")
         NetworkStatusRepository.ensureStarted()
+        com.nuvio.app.features.family.FamilyRepository.start()
         EpisodeReleaseNotificationsRepository.refreshAsync()
         // Safety-net timeout only: the real signal is onInitialHomeContentRendered below, which
         // flips initialHomeReady as soon as the first catalog section renders (often well under
@@ -948,6 +949,12 @@ internal fun MainAppContent(
         }
 
         suspend fun openExternalPlayback(launch: PlayerLaunch): Boolean {
+            // Family controls apply to other players too: the content check, and whether other players are allowed at all.
+            val familyCheck = com.nuvio.app.features.family.FamilyGate.check(launch, com.nuvio.app.features.family.PlaybackRoute.ExternalPlayer)
+            if (!familyCheck.allowed) {
+                NuvioToastController.show(com.nuvio.app.features.family.FamilyGate.message(familyCheck))
+                return false
+            }
             lastExternalPlayerLaunch = launch
 
             val bingeGroup = launch.bingeGroup

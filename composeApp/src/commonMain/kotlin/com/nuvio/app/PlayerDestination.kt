@@ -1,11 +1,22 @@
 package com.nuvio.app
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import com.nuvio.app.features.family.FamilyBlockedScreen
+import com.nuvio.app.features.family.FamilyGate
+import com.nuvio.app.features.family.FamilyRepository
+import com.nuvio.app.features.family.PlaybackRoute
+import kotlinx.coroutines.launch
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.features.party.PartyMedia
 import com.nuvio.app.features.player.ExternalPlayerIntentResult
@@ -40,6 +51,30 @@ internal fun PlayerDestination(
             onBack()
         }
         Box(modifier = Modifier.fillMaxSize())
+        return
+    }
+    // Family controls: nothing plays until the policy engine allows it (adults with no family rules pass at once).
+    var check by remember(route.launchId) { mutableStateOf(FamilyGate.cachedCheck(route.launchId, launch)) }
+    val gateScope = rememberCoroutineScope()
+    if (check == null) {
+        LaunchedEffect(route.launchId) { check = FamilyGate.checkOnce(route.launchId, launch) }
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black))
+        return
+    }
+    val currentCheck = check!!
+    if (!currentCheck.allowed) {
+        FamilyBlockedScreen(
+            check = currentCheck,
+            title = launch.title,
+            onBack = onBack,
+            onAllowed = {
+                gateScope.launch {
+                    FamilyGate.forget(route.launchId)
+                    val again = FamilyGate.checkOnce(route.launchId, launch)
+                    check = if (!again.allowed && FamilyRepository.parentUnlocked) FamilyGate.parentOverride(route.launchId, again) else again
+                }
+            },
+        )
         return
     }
     LaunchedEffect(launch.videoId) {
@@ -83,7 +118,11 @@ internal fun PlayerDestination(
         sourceFilename = launch.sourceFilename,
         stream = launch.stream,
         onBack = onBack,
-        onOpenInExternalPlayer = { request ->
+        onOpenInExternalPlayer = onOpenInExternalPlayer@{ request ->
+            if (!FamilyGate.routeAllowed(launch.profileId, PlaybackRoute.ExternalPlayer)) {
+                NuvioToastController.show("Other players are turned off for this profile")
+                return@onOpenInExternalPlayer
+            }
             val playerLaunch = PlayerLaunch(
                 profileId = launch.profileId,
                 title = launch.title,

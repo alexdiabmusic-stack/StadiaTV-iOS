@@ -3145,6 +3145,7 @@
     <string name="compose_settings_page_letterboxd_advanced">Letterboxd</string>
     <string name="compose_settings_page_letterboxd">Letterboxd</string>
     <string name="compose_settings_page_serializd">Serializd</string>
+    <string name="compose_settings_page_family_center">Family Center</string>
     <string name="compose_settings_page_serializd_advanced">Serializd</string>
     <string name="post_play_reason_sequel">Sequel to %1$s</string>
     <string name="post_play_reason_collection">More from this collection</string>

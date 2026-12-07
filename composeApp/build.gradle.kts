@@ -39,6 +39,12 @@ abstract class GenerateRuntimeConfigsTask : DefaultTask() {
     abstract val sentryDsn: Property<String>
 
     @get:Input
+    abstract val familyUrl: Property<String>
+
+    @get:Input
+    abstract val familyKey: Property<String>
+
+    @get:Input
     abstract val sentryEnvironment: Property<String>
 
     @get:Input
@@ -60,6 +66,12 @@ abstract class GenerateRuntimeConfigsTask : DefaultTask() {
                 |    const val URL = "${supabaseUrl.get()}"
                 |    const val ANON_KEY = "${supabaseAnonKey.get()}"
                 |    const val FALLBACK_URL = "${supabaseFallbackUrl.get()}"
+                |}
+                |
+                |/** The BannerTV family server (parental controls): URL and publishable key. Both are public by design. */
+                |object FamilyServerConfig {
+                |    const val URL = "${familyUrl.get()}"
+                |    const val KEY = "${familyKey.get()}"
                 |}
                 """.trimMargin()
             )
@@ -326,6 +338,8 @@ val generateRuntimeConfigs = tasks.register<GenerateRuntimeConfigsTask>("generat
     supabaseAnonKey.set(runtimeConfigValue("NUVIO_SUPABASE_ANON_KEY"))
     supabaseFallbackUrl.set(runtimeConfigValue("NUVIO_SUPABASE_FALLBACK_URL"))
     sentryDsn.set(runtimeConfigValue("SENTRY_DSN"))
+    familyUrl.set(runtimeConfigValue("BANNERTV_FAMILY_URL"))
+    familyKey.set(runtimeConfigValue("BANNERTV_FAMILY_KEY"))
     tmdbApiKey.set(runtimeConfigValue("TMDB_API_KEY"))
     sentryEnvironment.set(
         when {

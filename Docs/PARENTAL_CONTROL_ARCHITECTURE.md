@@ -50,10 +50,33 @@ Episodes use the series certificate, marked `SeriesLevel`, because per-episode c
 | External players | `openExternalPlayback` and the in-player "open in" both check content and the External players switch | Done |
 | Screen time | `BindFamilyEffects` counts 5-second ticks only while playing; warnings at 15 / 5 / 1 min; stops at the limit; finish-the-episode grace once a day | Done |
 | Remote stop / pause / resume / lock | Server commands, delivered on the 30-second pull, acknowledged | Done (up to 30 s delay) |
-| Profile switching | `FamilyProfileGate.guard` on every switch path (tab bar switcher, native switcher, profile picker, the launch picker after a relaunch). The current profile is read from the stored `last_profile`, and a PIN entered here allows one switch only | Done |
-| Home rows, search results, hubs, collections, details, Live TV guide | Not filtered yet: blocked titles can still appear in browse lists, but cannot play | Not done |
+| Profile switching | `FamilyProfileGate.guard` on every switch path (tab bar switcher, native switcher, profile picker, the launch picker after a relaunch). The current profile is read from the stored `last_profile`, and a PIN entered here allows one switch only. Every switch also ends any open parent session | Done |
+| Home rows, Continue Watching, Top 10, hero, search results, hubs, collections, See all, details rails, library shelves | `FamilyBrowse` filters each list through the engine on the Browse surface; card-level backstop on shared poster cards (see Browse filtering) | Done (Compose app) |
+| Live TV guide and channel lists | Not filtered; live playback is still checked by the player gate | Not done |
 | Casting, AirPlay, picture in picture, downloads start | Feature switches exist in the engine; the buttons are not hidden yet | Not done |
-| Banner Kids interface | Not built | Not done |
+| Settings | `familySettingsAllowed` replaces Settings with a "Settings are for grown-ups" page on any profile whose rules turn Settings off (every non-adult preset, or a device a parent locked). Switch profile and "Grown-up: open with PIN" are offered; the PIN session ends when Settings leaves the screen. On iOS each native tab has its own Compose host, so the gate also watches `NativeTabBridge.activeTab` and treats a tab change as leaving. Opening a page inside Settings (Family Center) is not leaving | Done |
+| Banner Kids interface (kids Home, curated rows, character hubs) | Not built | Not done |
+
+## Browse filtering
+
+`composeApp/.../features/family/FamilyBrowse.kt`. For a restricted profile, every title shown in a list is decided by
+`ParentalPolicyEngine.evaluateContentAccess(…, Surface.Browse)` using the same `TitleRatings` facts the player uses. Rules:
+
+* **Fails closed.** A title stays hidden until its decision is known; a lookup error hides it. Rows therefore fill in a moment
+  after they appear on a slow connection, and a row whose titles are all hidden is not drawn at all.
+* **Unrestricted profiles take the fast path**: `FamilyRepository.isUnrestricted` returns early, no lookups, lists unchanged.
+* **Decisions are stamped** with a hash of the profile's policy, the household, the device and the approvals, so a rule
+  change, approval or household block takes effect on the next sync without restarting. Certificates are cached a week by
+  `TitleRatings`; decisions are cached in memory per profile. Four lookups run at a time.
+* **Episodes count as their series** (Continue Watching, Up Next), matching the series-level certificate the player uses.
+* Lists are filtered where they are built (`HomeCatalogRowSection`, `PosterGridRow`, Top 10 before ranking, hero, hubs,
+  collections, See all, Continue Watching, trailer history); `HomePosterCard`, `HubPosterCard` and `LabeledPosterCard` also
+  refuse to draw a hidden title as a backstop for lists that aren't filtered.
+* **Collection cards** have no certificate: a card is judged by the title its artwork and logo come from (`art`, else
+  `logo`, else the first title in its story order) and hidden when it names none. Lists of cards are filtered in the Home
+  rail and search; `ExploreCollectionCard` refuses to draw a hidden card as a backstop for the collections browser grids.
+* Titles that need a parent's approval are hidden in browse like blocked ones; a child can still ask from the blocked screen
+  (reached from a deep link or a title a parent shared), not from a browse row.
 
 ## Data flow
 
@@ -75,6 +98,12 @@ Settings › Family Center (parent, PIN)          Player / profile switch (any p
 * In landscape, the on-screen keyboard covers the fields of the "Reset the parent PIN" dialog while typing (Return
   dismisses it). Portrait is fine.
 * After creating a household, Family Center starts locked; the parent must type the new PIN once to edit anything.
+* Browse rows fill in after the certificate lookups finish (pending titles are hidden), so on a cold cache rows appear a
+  moment later and Top 10 numbers can shift while titles are decided.
+* Grid screens filter each grid row separately, so a row can come out shorter than its neighbours.
+* A hidden title inside a row that isn't filtered at list level leaves its spacing behind (card backstop only). The same
+  goes for hidden collection cards in the collections browser grid.
+* Collections with no art title (episode collections and a few others) are hidden from restricted profiles altogether.
 
 ## Sync and conflicts
 

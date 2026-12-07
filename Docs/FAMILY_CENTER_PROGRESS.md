@@ -15,8 +15,8 @@ have no family code yet.
 | 4 | Screen time | **Partly verified.** Counting while playing and upload to the server verified. Warnings, limit stop, grace, remote pause and the trusted clock are covered by unit tests only |
 | 5 | Family Center (parent) | **Built; core verified.** Verified: household setup, recovery-code dialog, unlock, PIN reset with the recovery code, profile editor save, Requests list and decision, audit list, delete household. Built, not verified: join/pair, Devices, Watching now, change PIN |
 | 6 | Ask a parent | **Done, verified.** Child request from the blocked screen; parent decides in Family Center with a scope; parent "allow with PIN" on the spot creates and consumes a one-viewing approval for exactly that episode |
-| 7 | Browse filtering | **Not started.** Blocked titles still show in Home, search, hubs, collections and the guide (they can't play) |
-| 8 | Banner Kids | **Not started.** A kids profile can still open Settings |
+| 7 | Browse filtering | **Built; partly verified.** `FamilyBrowse` filters Home rows, Continue Watching, Top 10, hero, search results, collection cards, hubs, collections, See all, details rails and library shelves through the engine. Verified on a Kids 7+ profile: Home (hero, Continue Watching, Top 10 renumbered, recommendations) and search (a TV-MA series and its collection card hidden). Built, not verified: hubs, See all, collection pages, details rails, library. Not done: the Live TV guide and channel lists |
+| 8 | Banner Kids | **Partly built.** Settings gate done and verified: a kids profile sees "Settings are for grown-ups" with Switch profile and "Grown-up: open with PIN"; leaving Settings ends that session. Kids tab bar (Home, Search, Library) already existed. Not built: a kids-specific Home, curated rows, character hubs |
 | 9 | Modes | **Not started** beyond the presets in the engine |
 | 10 | Activity and privacy | **Backend only.** `family_activity`, `family_export`, `family_delete_profile_data` and `family_trim_history` exist and are wired in `FamilyRepository`; no screens |
 | 11 | Platforms and release | **Not started.** No Fire TV or Mac work; no release build made with this feature |
@@ -35,6 +35,17 @@ have no family code yet.
 5. **"Offline" shown when the server answered.** Error classification fixed; other sync errors get their own wording.
 6. **Number pad had no Done key**, hiding the Create button. Tapping outside the fields now dismisses the keyboard.
 7. **Kids preset had "Can ask a parent" off.** Turned on for Kids (still off for Little kids).
+8. **Continue Watching wasn't filtered (security).** A TV-MA series showed on a Kids 7+ profile's Home. Now filtered by series.
+   Verified.
+9. **Parent session carried across a profile switch (security).** A parent who unlocked Family Center on their profile and
+   then switched to a kids profile left Settings open to the child. Every profile switch now ends the parent session.
+   Verified.
+10. **Settings stayed unlocked after leaving it on iOS (security).** The PIN-opened Settings didn't relock when the child
+    tapped another tab, because each native iOS tab keeps its own host and the screen never "left". The gate now watches the
+    native tab. Verified, including from inside Family Center.
+11. **Collection cards weren't filtered.** Searching a TV-MA series on a kids profile showed its collection card with the
+    show's artwork. Collection cards are now judged by their artwork title, and hidden when they name none.
+    Verified.
 
 ## Known rough edges
 
@@ -42,5 +53,5 @@ See "Known rough edges" in `PARENTAL_CONTROL_ARCHITECTURE.md` and "open gaps" in
 
 ## Not production ready
 
-Milestones 7 to 11 are not built, several parent screens have never been exercised, and nothing has run on a real device or
+Milestones 9 to 11 are not built, 7 and 8 are partial, several parent screens have never been exercised, and nothing has run on a real device or
 the Fire TV. Treat this as a working foundation, not a releasable feature.

@@ -48,6 +48,7 @@ fun DetailPosterRailSection(
     onPosterClick: ((MetaPreview) -> Unit)? = null,
     onPosterLongClick: ((MetaPreview) -> Unit)? = null,
 ) {
+    val items = com.nuvio.app.features.family.FamilyBrowse.visible(items)
     if (items.isEmpty()) return
     val posterCardStyle = rememberPosterCardStyleUiState()
     val tmdbSettings by remember {

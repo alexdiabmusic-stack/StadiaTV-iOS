@@ -40,6 +40,9 @@ internal fun HomeComingToDigitalRow(
     title: String = "Coming to Digital",
     headerAction: (@Composable () -> Unit)? = null,
 ) {
+    val allItems = items
+    val items = com.nuvio.app.features.family.FamilyBrowse.visible(allItems)
+    if (items.isEmpty() && allItems.isNotEmpty()) return
     NuvioShelfSection(
         title = title,
         entries = items,

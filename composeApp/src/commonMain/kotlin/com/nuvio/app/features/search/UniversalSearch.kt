@@ -439,7 +439,8 @@ private fun UniversalSearchScreen(
     val songs: List<Song> = remember(model.music) { model.music.mapNotNull { (it as? SearchResult.Track)?.song ?: (it as? SearchResult.TopTrack)?.song } }
 
     // Collections that match the words typed (a franchise, a family, a holiday). Matched on the device, so it costs no request.
-    val collectionHits = remember(q) { if (active) CollectionSearch.search(q, 6) else emptyList() }
+    val allCollectionHits = remember(q) { if (active) CollectionSearch.search(q, 6) else emptyList() }
+    val collectionHits = com.nuvio.app.features.family.FamilyBrowse.visibleCollections(allCollectionHits)
     val hasMedia = uiState.sections.isNotEmpty()
     val hasSports = teams.isNotEmpty() || remoteTeams.isNotEmpty() || model.sports.players.isNotEmpty() || matches.isNotEmpty() || leagues.isNotEmpty() || stories.isNotEmpty()
     val anything = hasMedia || collectionHits.isNotEmpty() || model.people.isNotEmpty() || hasSports || model.music.isNotEmpty() || shows.isNotEmpty() || channels.isNotEmpty()

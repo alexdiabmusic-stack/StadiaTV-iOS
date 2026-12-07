@@ -30,6 +30,9 @@ fun HomeCatalogRowSection(
     onPosterClick: ((MetaPreview) -> Unit)? = null,
     onPosterLongClick: ((MetaPreview) -> Unit)? = null,
 ) {
+    val allEntries = entries
+    val entries = com.nuvio.app.features.family.FamilyBrowse.visible(allEntries)
+    if (entries.isEmpty() && allEntries.isNotEmpty()) return
     if (sectionPadding != null) {
         HomeCatalogRowSectionContent(
             section = section,

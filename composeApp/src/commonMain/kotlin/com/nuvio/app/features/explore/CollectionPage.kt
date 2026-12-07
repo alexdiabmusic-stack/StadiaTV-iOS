@@ -76,6 +76,7 @@ import com.nuvio.app.core.ui.nuvioSafeBottomPadding
 import com.nuvio.app.core.ui.posterCardClickable
 import com.nuvio.app.core.ui.rememberPosterCardStyleUiState
 import com.nuvio.app.features.explore.ExploreResolver.allItems
+import com.nuvio.app.features.home.stableKey
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.components.PosterGridSkeletonRow
 import com.nuvio.app.features.library.LibraryRepository
@@ -139,7 +140,19 @@ fun ExploreCollectionScreen(
     val awards = remember(collectionId) { ExploreAwards.entries(collectionId) }
     val sorts = remember(collectionId) { CollectionBrowse.sortsFor(collection) }
 
-    val resolved = state.resolved
+    // A restricted profile sees only the titles it may watch; shelves it has nothing left on disappear.
+    val rawResolved = state.resolved
+    val familyVisible = com.nuvio.app.features.family.FamilyBrowse.visible(remember(rawResolved) { rawResolved?.allItems().orEmpty() + rawResolved?.upcoming.orEmpty() })
+    val resolved = remember(rawResolved, familyVisible) {
+        val keys = familyVisible.mapTo(HashSet()) { it.stableKey() }
+        rawResolved?.let { r ->
+            if (r.sections.all { s -> s.items.all { it.stableKey() in keys } } && r.upcoming.all { it.stableKey() in keys }) r
+            else r.copy(
+                sections = r.sections.map { s -> s.copy(items = s.items.filter { it.stableKey() in keys }) }.filter { it.items.isNotEmpty() },
+                upcoming = r.upcoming.filter { it.stableKey() in keys },
+            )
+        }
+    }
     val all = remember(resolved) { resolved?.allItems().orEmpty() }
     val hasBoth = remember(all) { all.any { it.type == "series" } && all.any { it.type == "movie" } }
 

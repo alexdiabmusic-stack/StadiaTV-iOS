@@ -55,6 +55,7 @@ internal fun PosterGridRow(
     onPosterClick: ((MetaPreview) -> Unit)? = null,
     onPosterLongClick: ((MetaPreview) -> Unit)? = null,
 ) {
+    val items = com.nuvio.app.features.family.FamilyBrowse.visible(items)
     val posterCardStyle = rememberPosterCardStyleUiState()
 
     Row(

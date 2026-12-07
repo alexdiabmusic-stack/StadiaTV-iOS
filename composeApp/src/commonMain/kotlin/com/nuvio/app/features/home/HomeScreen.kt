@@ -1835,6 +1835,7 @@ private const val HOME_PERSONAL_ROW_CONTENT_TYPE = "home_personal_row"
 /** A poster with one quiet line under it ("Saved 4 months ago", "With Emily Blunt"); the poster itself is untouched. */
 @Composable
 internal fun LabeledPosterCard(item: MetaPreview, label: String?, onClick: (() -> Unit)?, onLongClick: (() -> Unit)?, isWatched: Boolean = false) {
+    if (com.nuvio.app.features.family.FamilyBrowse.hides(item)) return
     val width = com.nuvio.app.core.ui.rememberPosterCardStyleUiState().widthDp.dp
     Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         HomePosterCard(item = item, isWatched = isWatched, onClick = onClick, onLongClick = onLongClick)

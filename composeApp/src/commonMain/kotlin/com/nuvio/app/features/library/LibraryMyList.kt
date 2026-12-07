@@ -110,7 +110,10 @@ internal fun LazyListScope.libraryHistoryRows(
         }
     }
     item(key = "library-trailers") {
-        val trailers by TrailerHistory.items.collectAsStateWithLifecycle()
+        val allTrailers by TrailerHistory.items.collectAsStateWithLifecycle()
+        val trailers = com.nuvio.app.features.family.FamilyBrowse.visibleBy(allTrailers) {
+            MetaPreview(id = it.id, type = it.type, name = it.name)
+        }
         if (trailers.isNotEmpty()) {
             NuvioShelfSection(
                 title = "Trailers You've Watched",

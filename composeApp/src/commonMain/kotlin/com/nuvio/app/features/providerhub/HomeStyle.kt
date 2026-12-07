@@ -191,6 +191,7 @@ private object HomeHeroCache {
 /** Home's featured titles in the service's own hero: the same titles Home features, with clean artwork and logos. */
 @Composable
 internal fun HomeStyledHero(p: StreamingProvider, items: List<MetaPreview>, onOpen: (MetaPreview) -> Unit) {
+    val items = com.nuvio.app.features.family.FamilyBrowse.visible(items)
     if (items.isEmpty()) return
     val (screenWidth, screenHeight) = screenSize()
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()

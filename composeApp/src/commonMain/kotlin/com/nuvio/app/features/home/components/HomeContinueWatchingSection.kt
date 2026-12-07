@@ -286,6 +286,11 @@ internal fun HomeContinueWatchingSection(
     disintegrationRequest: DisintegrationRequest<String>? = null,
 ) {
     if (items.isEmpty()) return
+    // Restricted profiles only see what they're allowed to play; an episode counts as its series.
+    val items = com.nuvio.app.features.family.FamilyBrowse.visibleBy(items) {
+        com.nuvio.app.features.home.MetaPreview(id = it.parentMetaId, type = it.parentMetaType, name = it.title)
+    }
+    if (items.isEmpty()) return
 
     if (sectionPadding != null && layout != null) {
         HomeContinueWatchingSectionContent(

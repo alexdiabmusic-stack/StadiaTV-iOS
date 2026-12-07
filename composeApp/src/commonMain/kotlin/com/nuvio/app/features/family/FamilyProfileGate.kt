@@ -45,6 +45,9 @@ internal object FamilyProfileGate {
         val switch = {
             action()
             FamilyRepository.noteActiveProfile(target)
+            // A parent session belongs to the profile it was opened on: switching (say, a parent who just edited the rules
+            // hands the device to a child) ends it, so the child doesn't inherit Settings or a free exit for the rest of it.
+            if (FamilyRepository.state.value.inHousehold) FamilyRepository.lockParent()
         }
         if (needsParent(target)) pending.value = Pending(target, switch) else switch()
     }

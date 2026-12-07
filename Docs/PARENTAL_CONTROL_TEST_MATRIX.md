@@ -45,3 +45,21 @@ Kids, 7+, 1 h a day, exit-locked. Test title: Gilmore Girls (US TV-14).
 | 22 | Download / deep link / live TV for a blocked title | Blocked screen | Not run | |
 | 23 | Offline: rules keep applying | Last snapshot used | Not run | |
 | 24 | Fire TV, Mac | — | Not built | |
+
+### Browse filtering and the Settings gate (Kids 7+ profile)
+
+| # | Case | Expected | Result | Evidence |
+|---|---|---|---|---|
+| 25 | Kids Home hero, Top 10, recommendations | Only titles the engine allows; Top 10 renumbered | Pass | Screen: Steps hero; TV-PG and younger titles only (checked against their US certificates) |
+| 26 | Kids Continue Watching | A TV-MA series in progress is hidden | Failed (shown) → Fixed → Pass | Screen: only House of Mouse and Life of Pi |
+| 27 | Search a TV-MA series by name | Series not listed | Pass | Screen: only PG and kids titles for "Breaking Bad" |
+| 28 | Same search, Collections section | The series' collection card hidden | Failed (shown) → Fixed, see 28b | Screen: "Breaking Bad Collection" card |
+| 28b | Same, after the fix; also the "Explore Collections" shelf on the Search start page | Card hidden; only collections with suitable artwork shown | Pass | Screen: no Collections section; shelf shows Christmas Classics and Nostalgia only |
+| 29 | Kids profile opens Settings | "Settings are for grown-ups" page | Pass | Screen |
+| 30 | "Grown-up: open with PIN" | Settings opens | Pass | Screen |
+| 31 | After 30, tap Home, then open Settings again | Grown-ups page again | Failed (still open) → Fixed → Pass | Screen |
+| 32 | After 30, open Family Center inside Settings | Stays open and unlocked | Pass | Screen: "Unlocked for 10 minutes" |
+| 32b | From 32, tap Home, then open Settings again | Grown-ups page (shown over Family Center) | Pass | Screen |
+| 33 | Parent unlocks Family Center on an adult profile, switches to the kids profile, opens Settings | Grown-ups page | Fixed → Pass | Screen; switching to the adult profile first asked for the PIN |
+| 34 | Hubs, See all, collection pages, details rails, library shelves | Filtered | Built, not run | |
+| 35 | Live TV guide and channel lists | Filtered | Not built | |

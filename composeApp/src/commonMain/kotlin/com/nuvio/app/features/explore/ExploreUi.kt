@@ -87,6 +87,8 @@ fun ExploreCollectionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Backstop for grids that don't filter their list: a restricted profile never sees a card it isn't allowed.
+    if (com.nuvio.app.features.family.FamilyBrowse.hidesCollection(collection)) return
     val radius = rememberPosterCardStyleUiState().cornerRadiusDp.dp
     val shape = RoundedCornerShape(radius)
     val art by produceState<CollectionArt?>(null, collection.id) { value = ExploreResolver.art(collection) }
@@ -180,6 +182,7 @@ fun ExploreCollectionsRail(
     title: String = "Explore Collections",
     headerAction: (@Composable () -> Unit)? = null,
 ) {
+    val collections = com.nuvio.app.features.family.FamilyBrowse.visibleCollections(collections)
     if (collections.isEmpty()) return
     BoxWithConstraints(modifier.fillMaxWidth()) {
         // Wide cards: about one and a half across a phone, more on wider screens.

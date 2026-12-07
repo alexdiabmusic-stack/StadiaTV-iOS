@@ -142,8 +142,9 @@ internal fun LazyListScope.searchHomeSections(
         // The same collections and cards as Home (this profile's selection for the week).
         val taste = RecommendationEngine.state.collectAsState().value
             .forProfile(com.nuvio.app.features.profiles.ProfileRepository.activeProfileId).taste
-        val picks = remember(taste.genres.keys) { ExploreSelection.forHomeToday(taste, com.nuvio.app.features.watchprogress.CurrentDateProvider.todayIsoDate()) }
-        NuvioShelfSection(
+        val allPicks = remember(taste.genres.keys) { ExploreSelection.forHomeToday(taste, com.nuvio.app.features.watchprogress.CurrentDateProvider.todayIsoDate()) }
+        val picks = com.nuvio.app.features.family.FamilyBrowse.visibleCollections(allPicks)
+        if (picks.isNotEmpty()) NuvioShelfSection(
             title = "Explore Collections",
             entries = picks,
             modifier = Modifier.padding(bottom = SECTION_GAP),

@@ -40,6 +40,12 @@ Supabase's security advisor reports, by design:
 * A PIN typed on the blocked screen (allow once, add time) or on the profile-switch pad authorises **that one action**: the
   parent session is closed straight after it. Only a PIN typed in Family Center opens the 10-minute session, so a child is
   never handed an unlocked device after a parent approves one episode.
+* Settings on a profile whose rules turn it off (every non-adult preset, or a device a parent locked) is replaced by a
+  "Settings are for grown-ups" page. A parent opens it with the PIN; that session ends as soon as Settings leaves the screen
+  (another tab, including a native iOS tab, or the screen closing), and every profile switch ends any parent session, so a
+  child never inherits an unlocked Settings or Family Center.
+* Browse lists for restricted profiles fail closed: a title is hidden until the engine has allowed it, and a lookup error
+  hides it.
 * The index of the last profile chosen through the family gate is kept in `FamilySecureStore` (`last_profile`). The exit lock
   is judged against it, not against whatever profile the app restores first, so quitting and relaunching the app does not
   skip the lock. The family state is loaded before the launch profile picker is checked.
@@ -58,10 +64,18 @@ Supabase's security advisor reports, by design:
 | Go offline | Last synced rules and usage keep applying; unsent viewing is counted locally and sent later |
 | Replay a one-time approval on a second device | Refused by the server |
 | Guess the PIN | Lockout ladder on the server and on the device |
+| Open Settings on a kids profile | "Settings are for grown-ups" page; Settings needs the PIN |
+| Have a parent open Settings with the PIN, then leave it and come back | Grown-ups page again (was a bypass on iOS native tabs before the fix; verified) |
+| Have a parent unlock Family Center on their profile, then switch to the kids profile | The switch ends the session; Settings shows the grown-ups page (was a bypass before the fix; verified) |
+| Find a blocked title in Home, search or Continue Watching | Not listed for the restricted profile (verified for Home and search; Continue Watching was a gap before the fix) |
 | Remove the app's data | Restrictions are gone on that device until it rejoins; the household and other devices are unaffected. Parents see the device stop reporting |
 
 What is **not** yet protected (open gaps):
 
-* A kids profile can still open Settings and see the Family Center page (changes there need the PIN). Kids navigation with a
-  grown-ups gate is milestone 8 and not built.
-* Titles still appear in Home rows, search, hubs and the Live TV guide for restricted profiles (they can't be played), and the casting / AirPlay / picture-in-picture buttons are not hidden.
+* The Live TV guide and channel lists are not filtered for restricted profiles (live playback is still checked by the player
+  gate).
+* The casting, AirPlay, picture-in-picture and Download buttons are not hidden (the Download button shows on a kids
+  profile's details page even with downloads switched off).
+* Search's "Popular searches" chips and mood cards are fixed text and are shown to every profile; the titles behind them are
+  filtered.
+* Browse filtering covers the shared Compose app only.

@@ -226,6 +226,7 @@ internal fun HomeHeroSection(
     onPlayClick: ((MetaPreview) -> Unit)? = null,
     onActiveArtworkChange: ((String?) -> Unit)? = null,
 ) {
+    val items = com.nuvio.app.features.family.FamilyBrowse.visible(items)
     if (items.isEmpty()) return
 
     val pagerState = key(items.size) {

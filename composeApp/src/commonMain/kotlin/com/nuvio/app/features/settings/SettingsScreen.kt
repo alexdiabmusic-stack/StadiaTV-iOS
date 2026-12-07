@@ -175,6 +175,8 @@ fun SettingsScreen(
     onCollectionsClick: () -> Unit = {},
     onWatchPartyClick: () -> Unit = {},
 ) {
+    // Kids profiles (and devices a parent locked) see a "for grown-ups" page instead; a parent opens Settings with the PIN.
+    if (!com.nuvio.app.features.family.familySettingsAllowed(isSelectedTab, onSwitchProfile)) return
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
     ) {

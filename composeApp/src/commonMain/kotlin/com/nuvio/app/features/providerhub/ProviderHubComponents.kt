@@ -167,6 +167,7 @@ internal fun HubPosterCard(
     onClick: (MetaPreview) -> Unit,
     onLongClick: ((MetaPreview) -> Unit)?,
 ) {
+    if (com.nuvio.app.features.family.FamilyBrowse.hides(item)) return
     val radius = p.posterCornerDp.dp
     Column(
         Modifier.width(width).clip(RoundedCornerShape(radius)).background(p.theme.card)
@@ -322,13 +323,14 @@ internal fun HubCatalogRow(
 ) {
     val layout = effectiveLayout(p, row.def)
     val width = cardWidth(layout, screenWidth)
-    val items = row.items
+    val items = com.nuvio.app.features.family.FamilyBrowse.visible(row.items)
     val listState = row.listState
     LaunchedEffect(row, items.size) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
             if (last >= items.size - 5 && !row.exhausted) HubLoader.moreTitles(row)
         }
     }
+    if (items.isEmpty() && row.items.isNotEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
         HubRowHeader(p, row.title, row.subtitle, onSeeAll = if (row.def.ranking == null && (!row.exhausted || row.items.size > 8)) onSeeAll else null)
         LazyRow(

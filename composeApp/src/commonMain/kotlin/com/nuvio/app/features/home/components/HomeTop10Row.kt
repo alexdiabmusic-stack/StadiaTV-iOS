@@ -53,6 +53,8 @@ fun HomeTop10Row(
     onPosterClick: ((MetaPreview) -> Unit)? = null,
     onPosterLongClick: ((MetaPreview) -> Unit)? = null,
 ) {
+    val items = com.nuvio.app.features.family.FamilyBrowse.visible(items)
+    if (items.isEmpty()) return
     val style = rememberPosterCardStyleUiState()
     // A chart keeps every title; the ones already watched carry the check.
     val watched by remember { WatchedRepository.ensureLoaded(); WatchedRepository.uiState }.collectAsState()

@@ -67,6 +67,7 @@ fun MovieRecommendationCard(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val recommendations = com.nuvio.app.features.family.FamilyBrowse.visible(recommendations)
     if (recommendations.isEmpty()) return
 
     val ended = stage >= PlayerNextEpisodeRules.MOVIE_RECOMMENDATION_STAGE_ENDED

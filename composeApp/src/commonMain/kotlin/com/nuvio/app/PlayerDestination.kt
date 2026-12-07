@@ -57,21 +57,25 @@ internal fun PlayerDestination(
     var check by remember(route.launchId) { mutableStateOf(FamilyGate.cachedCheck(route.launchId, launch)) }
     val gateScope = rememberCoroutineScope()
     if (check == null) {
+        HoldPlayerAtFamilyCheck()
         LaunchedEffect(route.launchId) { check = FamilyGate.checkOnce(route.launchId, launch) }
         Box(modifier = Modifier.fillMaxSize().background(Color.Black))
         return
     }
     val currentCheck = check!!
     if (!currentCheck.allowed) {
+        HoldPlayerAtFamilyCheck()
         FamilyBlockedScreen(
             check = currentCheck,
             title = launch.title,
             onBack = onBack,
-            onAllowed = {
+            onAllowed = { parentApproved ->
                 gateScope.launch {
                     FamilyGate.forget(route.launchId)
                     val again = FamilyGate.checkOnce(route.launchId, launch)
-                    check = if (!again.allowed && FamilyRepository.parentUnlocked) FamilyGate.parentOverride(route.launchId, again) else again
+                    // A parent who has just confirmed with the PIN allows this launch even if the approval hasn't synced yet
+                    // (offline, or the server is slow); the parent session itself is already closed by then.
+                    check = if (!again.allowed && (parentApproved || FamilyRepository.parentUnlocked)) FamilyGate.parentOverride(route.launchId, again) else again
                 }
             },
         )
@@ -192,4 +196,13 @@ internal fun PlayerDestination(
         onOpenPartyMedia = onOpenPartyMedia,
         modifier = Modifier.fillMaxSize(),
     )
+}
+
+/** Keeps the phone upright while this player route is at the family check or the blocked screen. */
+@Composable
+private fun HoldPlayerAtFamilyCheck() {
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        FamilyGate.holdingPlayer.value += 1
+        onDispose { FamilyGate.holdingPlayer.value -= 1 }
+    }
 }

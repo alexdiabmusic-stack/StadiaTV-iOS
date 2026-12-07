@@ -8,7 +8,7 @@ Kids, 7+, 1 h a day, exit-locked. Test title: Gilmore Girls (US TV-14).
 
 | Suite | Tests | Covers |
 |---|---|---|
-| `FamilyPolicyEngineTest` | 27 | Precedence, certificates, unknown metadata, profile access and exit locks, approvals by scope, feature switches |
+| `FamilyPolicyEngineTest` | 28 | Precedence, certificates, unknown metadata, profile access and exit locks, approvals by scope, feature switches, Calm and Bedtime stopping autoplay |
 | `FamilyScreenTimeAndPinTest` | 13 | Allowance, bedtime, windows, breaks, episode limits, grace, trusted clock against clock changes, PIN hashing and lockout |
 | `TitleRatingsTest` | 5 | Certificate parsing and country fallback |
 
@@ -62,4 +62,26 @@ Kids, 7+, 1 h a day, exit-locked. Test title: Gilmore Girls (US TV-14).
 | 32b | From 32, tap Home, then open Settings again | Grown-ups page (shown over Family Center) | Pass | Screen |
 | 33 | Parent unlocks Family Center on an adult profile, switches to the kids profile, opens Settings | Grown-ups page | Fixed → Pass | Screen; switching to the adult profile first asked for the PIN |
 | 34 | Hubs, See all, collection pages, details rails, library shelves | Filtered | Built, not run | |
-| 35 | Live TV guide and channel lists | Filtered | Not built | |
+| 35 | Live TV guide and channel lists | Filtered by guide mode | Built, not run (no IPTV playlist on the simulator) | |
+
+All 46 unit tests passed on 2026-12-07 (`FamilyPolicyEngineTest` 28, `FamilyScreenTimeAndPinTest` 13, `TitleRatingsTest` 5).
+
+### Banner Kids, feature switches and modes (Kids 7+ profile "Ariana", build of 2026-12-07)
+
+| # | Case | Expected | Result | Evidence |
+|---|---|---|---|---|
+| 36 | Kids Home | Greeting, Continue Watching, Characters, family rows; no hero trailer, Top 10 or hubs | Pass | Screen |
+| 37 | Characters rail | All 17 franchise hubs | Failed (only those with an art title) → Fixed → Pass | Screen: Toy Story … Sonic |
+| 38 | Kids Search start page | Family chips, no mood cards | Pass | Screen |
+| 39 | Parent turns Search off in the editor | Policy saved; Search tab disappears while the app runs | Pass | SQL: version 2, `textSearch` false; screen: Home and Library only |
+| 40 | Kids Home after 39 | Home still drawn | Failed (blank) → Fixed → Pass | Screen, hiding and then restoring the tab |
+| 41 | Editor sections | Hubs, characters, Live TV, Calm and Bedtime, sync, podcasts shown | Pass | Screen |
+| 42 | Settings after leaving it | Grown-ups page again | Pass | Screen |
+| 43 | "Pause watching" in Family Center | Turns into "Resume watching" | Pass | Screen |
+| 44 | Paused profile taps Play on a title page | Blocked screen ("A grown-up paused watching for now.") in portrait, before any source list | Fixed → Pass | Screen; Go back returns to the title page |
+| 45 | Download button with downloads off | Hidden; repository refuses | Fixed in code, not rechecked on screen | |
+| 46 | Next episode blocked inside the player | Blocked screen with "Ask a grown-up" | Fixed, not rerun | |
+| 47 | Channel switch from the player's channel list to a blocked channel | Blocked screen | Fixed in code, not run (no playlist) | |
+| 48 | Calm / Bedtime modes | No self-playing previews; Bedtime also no next-episode countdown | Unit | `bedtimeAndCalmModesStopAutoplay` |
+| 49 | Casting, PiP, playback speed, skip intro off | Controls left out of the player | Built, not run | |
+

@@ -155,6 +155,12 @@ object DownloadsRepository {
     ): DownloadEnqueueResult {
         ensureLoaded()
 
+        // Family rules are checked here, where every download starts, not only by hiding the button.
+        val familyProfile = ownerProfileId ?: com.nuvio.app.features.family.FamilyFeatures.activeIndex()
+        if (!com.nuvio.app.features.family.FamilyGate.routeAllowed(familyProfile, com.nuvio.app.features.family.PlaybackRoute.Download)) {
+            return DownloadEnqueueResult.NotAllowed
+        }
+
         val sourceUrl = stream.playableDirectUrl
             ?.trim()
             ?.takeIf { it.isNotBlank() }

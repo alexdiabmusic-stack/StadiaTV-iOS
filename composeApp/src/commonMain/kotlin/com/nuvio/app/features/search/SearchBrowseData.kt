@@ -69,6 +69,18 @@ internal val SEARCH_POPULAR = listOf(
     BrowseSpec("pop-family", "Family Movie Night", "discover/movie", mapOf("with_genres" to "10751", "sort_by" to "popularity.desc", "vote_count.gte" to "500")),
 )
 
+/**
+ * The chips a restricted (kids or teen) profile sees instead: family genres only, with the adult flag off. The titles behind
+ * them are still filtered title by title, so a chip can never open something the profile isn't allowed.
+ */
+internal val SEARCH_POPULAR_FAMILY = listOf(
+    BrowseSpec("fam-night", "Family Movie Night", "discover/movie", mapOf("with_genres" to "10751", "sort_by" to "popularity.desc", "vote_count.gte" to "500", "include_adult" to "false")),
+    BrowseSpec("fam-animated", "Animated Adventures", "discover/movie", mapOf("with_genres" to "16,12", "sort_by" to "popularity.desc", "vote_count.gte" to "300", "include_adult" to "false")),
+    BrowseSpec("fam-funny", "Funny Films", "discover/movie", mapOf("with_genres" to "35,10751", "sort_by" to "popularity.desc", "vote_count.gte" to "300", "include_adult" to "false")),
+    BrowseSpec("fam-cartoons", "Cartoon Series", "discover/tv", mapOf("with_genres" to "16,10762", "sort_by" to "popularity.desc", "vote_count.gte" to "100", "include_adult" to "false"), tv = true),
+    BrowseSpec("fam-magic", "Magic and Fantasy", "discover/movie", mapOf("with_genres" to "14,10751", "sort_by" to "popularity.desc", "vote_count.gte" to "300", "include_adult" to "false")),
+)
+
 internal fun genreSpec(genre: SearchGenre, tv: Boolean): BrowseSpec? {
     val id = (if (tv) genre.tvId else genre.movieId) ?: return null
     val extra = if (tv) mapOf("without_genres" to "10767,10763") else emptyMap()

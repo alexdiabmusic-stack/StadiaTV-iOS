@@ -367,7 +367,10 @@ internal fun MainAppContent(
     val topPlayerRoute = currentRoute as? PlayerRoute
     val hostedPlayerRoute = MiniPlayerController.hostedRoute(topPlayerRoute, miniPlayerHostEnabled)
     var streamLandscapeLoadingVisible by remember(currentRoute) { mutableStateOf(false) }
-    if (currentRoute is PlayerRoute || visiblePlayerEntries > 0 || streamLandscapeLoadingVisible) {
+    val familyHoldingPlayer by com.nuvio.app.features.family.FamilyGate.holdingPlayer.collectAsStateWithLifecycle()
+    // A player route held at the family check (deciding, or the blocked screen) stays upright: nothing plays yet.
+    val familyHoldsTopPlayer = familyHoldingPlayer > 0 && currentRoute is PlayerRoute
+    if ((currentRoute is PlayerRoute || visiblePlayerEntries > 0 || streamLandscapeLoadingVisible) && !familyHoldsTopPlayer) {
         LockPlayerToLandscape()
         HidePlayerSystemBars()
     }
@@ -452,7 +455,9 @@ internal fun MainAppContent(
     }
 
     fun activateTab(tab: AppScreenTab) {
-        val destination = if ((tab == AppScreenTab.LiveTv || tab == AppScreenTab.Sports) && !showLiveTvInNavigation) {
+        val destination = if (tab in com.nuvio.app.features.family.FamilyTabs.hidden.value) {
+            AppScreenTab.Home
+        } else if ((tab == AppScreenTab.LiveTv || tab == AppScreenTab.Sports) && !showLiveTvInNavigation) {
             AppScreenTab.Home
         } else {
             tab
@@ -498,6 +503,13 @@ internal fun MainAppContent(
         if (!showLiveTvInNavigation && (selectedTab == AppScreenTab.LiveTv || selectedTab == AppScreenTab.Sports)) {
             activateTab(AppScreenTab.Home)
         }
+    }
+
+    // Family rules can take tabs away (Live TV, Sports, Search); a profile left on one goes Home.
+    val familyHiddenTabs by com.nuvio.app.features.family.FamilyTabs.hidden.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { com.nuvio.app.features.family.FamilyTabs.start() }
+    LaunchedEffect(familyHiddenTabs, selectedTab) {
+        if (selectedTab in familyHiddenTabs) activateTab(AppScreenTab.Home)
     }
 
     // Switching modes can leave you on a tab the new layout doesn't have (Sports in Balanced, Following in

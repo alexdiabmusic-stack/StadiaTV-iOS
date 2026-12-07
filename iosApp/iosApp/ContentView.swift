@@ -1066,6 +1066,8 @@ final class AppNavigationCoordinator: ObservableObject {
     @Published private(set) var tabBarBehavior: NuvioTabBarBehavior = NuvioTabBarBehavior.current()
     @Published private(set) var isSelectedTabAtRoot = true
     @Published private(set) var isLiveTvTabVisible = UserDefaults.standard.bool(forKey: AppNavigationCoordinator.liveTvTabVisibleKey)
+    /// Tabs the active profile's family rules take away (Kotlin publishes them as their Kotlin names).
+    @Published private(set) var familyHiddenTabs: Set<NuvioAppTab> = AppNavigationCoordinator.loadFamilyHiddenTabs()
     @Published private(set) var experienceMode: BannerExperienceMode = BannerExperienceMode.current()
     @Published private var localizedTabTitles: [NuvioAppTab: String] = [:]
     @Published private(set) var localizedSwitchProfileTitle = ""
@@ -1133,7 +1135,7 @@ final class AppNavigationCoordinator: ObservableObject {
     }
 
     var availableTabs: [NuvioAppTab] {
-        NuvioAppTab.allCases.filter { ($0 != .liveTv && $0 != .sports) || isLiveTvTabVisible }
+        NuvioAppTab.allCases.filter { (($0 != .liveTv && $0 != .sports) || isLiveTvTabVisible) && !familyHiddenTabs.contains($0) }
     }
 
     /// The corner profile button is used whenever the native/glass bar is active (iOS 26+); older layouts keep Profile in the bar.
@@ -1157,7 +1159,19 @@ final class AppNavigationCoordinator: ObservableObject {
 
     /// Tabs shown in the bottom bar. Profile is reached from the avatar button at the top right instead.
     var barTabs: [NuvioAppTab] {
-        experienceMode.tabs(showLiveTv: isLiveTvTabVisible)
+        experienceMode.tabs(showLiveTv: isLiveTvTabVisible).filter { !familyHiddenTabs.contains($0) }
+    }
+
+    static func loadFamilyHiddenTabs() -> Set<NuvioAppTab> {
+        let names = (UserDefaults.standard.string(forKey: "BannerFamilyHiddenTabs") ?? "").split(separator: ",")
+        return Set(names.compactMap { NuvioAppTab.from(kotlinName: String($0)) })
+    }
+
+    func reloadFamilyHiddenTabs() {
+        let hidden = Self.loadFamilyHiddenTabs()
+        guard hidden != familyHiddenTabs else { return }
+        if hidden.contains(selectedTab) { selectedTab = .home }
+        familyHiddenTabs = hidden
     }
 
     func reloadExperienceMode() {
@@ -1255,7 +1269,7 @@ final class AppNavigationCoordinator: ObservableObject {
 
     func activateTab(named tabName: String) {
         guard let tab = NuvioAppTab.from(kotlinName: tabName) else { return }
-        guard (tab != .liveTv && tab != .sports) || isLiveTvTabVisible else {
+        guard ((tab != .liveTv && tab != .sports) || isLiveTvTabVisible) && !familyHiddenTabs.contains(tab) else {
             selectedTab = .home
             return
         }
@@ -2171,6 +2185,8 @@ struct NativeNavContentView: View {
         .onChange(of: appCoordinator.selectedTab) { newTab in
             if newTab == .settings { settingsMounted = true } else { lastBarTab = newTab }
         }
+        // Family-hidden tabs are left out of this key on purpose: rebuilding the TabView makes a new Compose host for every
+        // tab, and a Home host made that way kept its first frame. The ForEach drops and restores those tabs in place.
         .id("\(appCoordinator.isLiveTvTabVisible)-\(appCoordinator.experienceMode.rawValue)")
         .tint(Color(uiColor: iconStore.accentColor))
         .tabBarMinimizeBehavior(
@@ -2276,6 +2292,13 @@ struct NativeNavContentView: View {
             )
         ) { _ in
             appCoordinator.reloadLiveTvTabVisibility()
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(
+                for: Notification.Name("BannerFamilyHiddenTabsDidChange")
+            ).receive(on: RunLoop.main)
+        ) { _ in
+            appCoordinator.reloadFamilyHiddenTabs()
         }
         .onReceive(
             NotificationCenter.default.publisher(

@@ -160,10 +160,12 @@ fun LiveTvScreen(
     /** Shown under the title, above the channel controls. When set (the Live Hub), it replaces the built-in section tabs. */
     segments: (@Composable () -> Unit)? = null,
 ) {
-    val uiState by remember {
+    val rawUiState by remember {
         LiveTvRepository.ensureChannelsLoaded()
         LiveTvRepository.uiState
     }.collectAsStateWithLifecycle()
+    // Family rules: a restricted profile only sees the channels (and listings) its guide mode allows.
+    val uiState = com.nuvio.app.features.family.rememberFamilyLiveState(rawUiState)
     val listState = rememberLazyListState()
     val titleCollapse = com.nuvio.app.core.ui.rememberNuvioCollapsingTitleState()
     var searchQuery by rememberSaveable { mutableStateOf("") }

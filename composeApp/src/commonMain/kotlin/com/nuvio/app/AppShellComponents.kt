@@ -435,7 +435,7 @@ internal fun TabletFloatingTopBar(
                 horizontalArrangement = Arrangement.spacedBy(tokens.spacing.controlGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ExperienceRepository.mode.collectAsStateWithLifecycle().value.tabs(showLiveTv).forEach { tab ->
+                com.nuvio.app.features.family.familyFilteredTabs(ExperienceRepository.mode.collectAsStateWithLifecycle().value.tabs(showLiveTv)).forEach { tab ->
                     when (tab) {
                         AppScreenTab.Home -> TabletTopPillItem(
                     label = stringResource(Res.string.compose_nav_home),

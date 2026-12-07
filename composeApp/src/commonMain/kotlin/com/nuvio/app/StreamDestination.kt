@@ -87,6 +87,47 @@ internal fun StreamDestination(
         }
         return
     }
+    // Family rules are checked before any source is listed (the player checks again, with the chosen source, before it plays).
+    val familyUnrestricted = remember(launch.profileId) { com.nuvio.app.features.family.FamilyRepository.isUnrestricted(launch.profileId) }
+    var familyPrecheck by remember(route.launchId) {
+        mutableStateOf<com.nuvio.app.features.family.FamilyGate.Check?>(null)
+    }
+    if (!familyUnrestricted) {
+        val precheck = familyPrecheck
+        if (precheck == null) {
+            LaunchedEffect(route.launchId) { familyPrecheck = com.nuvio.app.features.family.FamilyGate.precheck(launch) }
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black),
+            )
+            return
+        }
+        if (!precheck.allowed) {
+            val familyScope = rememberCoroutineScope()
+            com.nuvio.app.features.family.FamilyBlockedScreen(
+                check = precheck,
+                title = launch.title,
+                onBack = onBack,
+                onAllowed = { parentApproved ->
+                    familyScope.launch {
+                        if (parentApproved) {
+                            com.nuvio.app.features.family.FamilyGate.preApprove(
+                                launch.profileId, launch.parentMetaId ?: launch.videoId, launch.seasonNumber, launch.episodeNumber,
+                            )
+                            familyPrecheck = precheck.copy(
+                                decision = com.nuvio.app.features.family.PolicyDecision(
+                                    com.nuvio.app.features.family.AccessOutcome.TemporarilyAllowed,
+                                    com.nuvio.app.features.family.ReasonCode.ApprovedException,
+                                ),
+                            )
+                        } else {
+                            familyPrecheck = com.nuvio.app.features.family.FamilyGate.precheck(launch)
+                        }
+                    }
+                },
+            )
+            return
+        }
+    }
     val pauseDescription = launch.pauseDescription
     val streamRouteScope = rememberCoroutineScope()
     var autoPlayNavigationStarted by remember(route.launchId) { mutableStateOf(false) }

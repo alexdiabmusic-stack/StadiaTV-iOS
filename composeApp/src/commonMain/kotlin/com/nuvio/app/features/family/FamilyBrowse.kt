@@ -103,10 +103,10 @@ internal object FamilyBrowse {
      * title an item belongs to (for an episode, its series), and the item is kept only when that title is allowed.
      */
     @Composable
-    fun <T> visibleBy(items: List<T>, preview: (T) -> MetaPreview): List<T> {
+    fun <T> visibleBy(items: List<T>, previewKey: Any? = null, preview: (T) -> MetaPreview): List<T> {
         val profile = rememberRestrictedProfile() ?: return items
         val map by verdicts.collectAsState()
-        val previews = remember(items) { items.map(preview) }
+        val previews = remember(items, previewKey) { items.map(preview) }
         val stamp = stamp(profile)
         LaunchedEffect(previews, profile, stamp) { request(profile, previews) }
         return remember(items, previews, map, profile, stamp) {
@@ -119,19 +119,48 @@ internal object FamilyBrowse {
      * title it takes them from (its art title, else its logo title, else the first title in its story order). A
      * collection that names none can't be judged and stays hidden. The collection page itself filters every title.
      */
-    fun collectionPreview(collection: ExploreCollection): MetaPreview {
+    fun collectionPreview(collection: ExploreCollection, resolved: Map<String, MetaPreview?> = artTitles.value): MetaPreview {
         val ref = collection.art ?: collection.logo ?: collection.storyOrder?.firstOrNull()
-            ?: return MetaPreview(id = "", type = "collection", name = collection.title)
-        return MetaPreview(id = "tmdb:${ref.tmdbId}", type = if (ref.tv) "series" else "movie", name = collection.title)
+        if (ref != null) return MetaPreview(id = "tmdb:${ref.tmdbId}", type = if (ref.tv) "series" else "movie", name = collection.title)
+        // No art title named in the catalog: judged by the title its artwork is taken from, once that is known.
+        return resolved[collection.id] ?: MetaPreview(id = "", type = "collection", name = collection.title)
+    }
+
+    /** Art titles found for collections that don't name one (null when none could be found: the card stays hidden). */
+    private val artTitles = MutableStateFlow<Map<String, MetaPreview?>>(emptyMap())
+
+    private fun resolveArtTitles(items: List<ExploreCollection>) {
+        val known = artTitles.value
+        items.filter { (it.art ?: it.logo ?: it.storyOrder?.firstOrNull()) == null && it.id !in known }.forEach { c ->
+            scope.launch {
+                if (!lock.withLock { inFlight.add("art|${c.id}") }) return@launch
+                try {
+                    val title = lookups.withPermit { runCatching { com.nuvio.app.features.explore.ExploreResolver.artTitle(c) }.getOrNull() }
+                    artTitles.update { it + (c.id to title) }
+                } finally {
+                    lock.withLock { inFlight.remove("art|${c.id}") }
+                }
+            }
+        }
     }
 
     /** [items] without the collections whose artwork title the active profile can't see. */
     @Composable
-    fun visibleCollections(items: List<ExploreCollection>): List<ExploreCollection> = visibleBy(items, ::collectionPreview)
+    fun visibleCollections(items: List<ExploreCollection>): List<ExploreCollection> {
+        if (rememberRestrictedProfile() == null) return items
+        val resolved by artTitles.collectAsState()
+        LaunchedEffect(items) { resolveArtTitles(items) }
+        return visibleBy(items, previewKey = resolved) { collectionPreview(it, resolved) }
+    }
 
     /** True when one collection card must not be drawn (a backstop for grids that don't filter their list). */
     @Composable
-    fun hidesCollection(collection: ExploreCollection): Boolean = hides(remember(collection.id) { collectionPreview(collection) })
+    fun hidesCollection(collection: ExploreCollection): Boolean {
+        if (rememberRestrictedProfile() == null) return false
+        val resolved by artTitles.collectAsState()
+        LaunchedEffect(collection.id) { resolveArtTitles(listOf(collection)) }
+        return hides(remember(collection.id, resolved[collection.id]) { collectionPreview(collection, resolved) })
+    }
 
     /** True when one card must not be drawn for the active profile (a backstop for rows that don't filter their list). */
     @Composable

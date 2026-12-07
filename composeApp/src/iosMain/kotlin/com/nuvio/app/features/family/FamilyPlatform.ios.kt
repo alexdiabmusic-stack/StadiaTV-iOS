@@ -78,3 +78,16 @@ internal actual object FamilySecureStore {
     }
 }
 
+
+/** Read by the Swift picture-in-picture controller, which watches for changes (`PlayerPictureInPictureController`). */
+internal actual fun familySetAutomaticPictureInPicture(allowed: Boolean) {
+    platform.Foundation.NSUserDefaults.standardUserDefaults.setBool(allowed, forKey = "bannertv_family_auto_pip_allowed")
+}
+
+internal actual fun familyPublishHiddenTabs(names: List<String>) {
+    val defaults = platform.Foundation.NSUserDefaults.standardUserDefaults
+    val value = names.sorted().joinToString(",")
+    if (defaults.stringForKey("BannerFamilyHiddenTabs") == value) return
+    defaults.setObject(value, forKey = "BannerFamilyHiddenTabs")
+    platform.Foundation.NSNotificationCenter.defaultCenter.postNotificationName("BannerFamilyHiddenTabsDidChange", `object` = null)
+}

@@ -54,6 +54,8 @@ internal object LetterboxdRuntime {
      */
     fun onPlayerSnapshot(profileId: Int, metaId: String, title: String, poster: String?, snapshot: PlayerPlaybackSnapshot) {
         if (metaId.isBlank()) return
+        // Family rules: a profile with third-party sync switched off never sends what it watches.
+        if (!com.nuvio.app.features.family.FamilyFeatures.allowed(com.nuvio.app.features.family.Feature.ThirdPartySync, profileId)) return
         val m = manager
         if (m.accountOf(profileId) == null) return
         val tmdb = tmdbByMeta[metaId]

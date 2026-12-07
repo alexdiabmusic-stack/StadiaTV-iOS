@@ -188,6 +188,10 @@ fun HomeScreen(
     val homeStyle = com.nuvio.app.features.providerhub.rememberHomeStyle()
     val trending by HomeTrendingRepository.state.collectAsStateWithLifecycle()
     val homeHeroState = rememberHomeHeroState(homeUiState.heroItems)
+    // Family rules: no autoplaying trailer previews for a profile that has them (or trailers) switched off.
+    val familyAutoplayPreviews = com.nuvio.app.features.family.rememberFamilyFeature(com.nuvio.app.features.family.Feature.AutoplayPreviews)
+    val familyTrailers = com.nuvio.app.features.family.rememberFamilyFeature(com.nuvio.app.features.family.Feature.Trailers)
+    val familyHeroPreviews = familyAutoplayPreviews && familyTrailers
     val homeSettingsUiState by remember {
         HomeCatalogSettingsRepository.snapshot()
         HomeCatalogSettingsRepository.uiState
@@ -1147,6 +1151,35 @@ fun HomeScreen(
         val homeSectionPadding = homeSectionHorizontalPaddingForWidth(maxWidth.value)
         val posterCardStyle = rememberPosterCardStyleUiState()
         val continueWatchingLayout = rememberContinueWatchingLayout(maxWidth.value, posterCardStyle)
+        // Banner Kids: a profile with the kids interface gets its own calm Home (no hero, Top 10 or hubs).
+        val kidsPolicy = com.nuvio.app.features.family.rememberKidsInterface()
+        if (kidsPolicy != null) {
+            com.nuvio.app.features.family.KidsHome(
+                policy = kidsPolicy,
+                sectionPadding = homeSectionPadding,
+                listState = homeListState,
+                scrollToTopRequests = scrollToTopRequests,
+                continueWatching = {
+                    homeContinueWatchingSections(
+                        preferences = continueWatchingPreferences,
+                        continueWatchingItems = continueWatchingItems,
+                        upcomingItems = emptyList(),
+                        dataSourceKey = effectiveWatchProgressSource,
+                        sectionPadding = homeSectionPadding,
+                        layout = continueWatchingLayout,
+                        continueWatchingListState = continueWatchingListState,
+                        upcomingListState = upcomingListState,
+                        onItemClick = onContinueWatchingClick,
+                        onItemLongPress = onContinueWatchingLongPress,
+                        disintegrationRequest = continueWatchingDisintegrationRequest,
+                    )
+                },
+                onPosterClick = onPosterClick,
+                onPosterLongClick = onPosterLongClick,
+                onCollectionClick = onExploreCollectionClick,
+            )
+            return@BoxWithConstraints
+        }
         val nativeBottomNavigationOverlayHeight =
             if (LocalNuvioBottomNavigationOverlayPadding.current > 0.dp) {
                 nuvioSafeBottomPadding()
@@ -1238,7 +1271,7 @@ fun HomeScreen(
                                     // turns false whenever a screen (like Details) is pushed on top of it, which
                                     // is also exactly when hero trailer playback must stop, not just pause.
                                     trailerPlaybackEnabled = homeSettingsUiState.heroTrailerPlaybackEnabled &&
-                                        animateCollectionGifs,
+                                        animateCollectionGifs && familyHeroPreviews,
                                     trailerStartDelaySeconds = homeSettingsUiState.heroTrailerStartDelaySeconds,
                                     trailerStartUnmuted = homeSettingsUiState.heroTrailerStartUnmuted,
                                     showImdbRating = homeHeroState.showImdbRating,

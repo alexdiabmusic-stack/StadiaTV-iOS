@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -85,9 +86,16 @@ internal fun providerIcon(id: StreamingProviderId): DrawableResource = when (id)
 /** "Streaming Services" on Home: one icon per service, each opening that service's hub. */
 @Composable
 fun StreamingServicesRow(sectionPadding: Dp, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+    // Family rules: only the hubs this profile may open (none when hubs are switched off).
+    val family by com.nuvio.app.features.family.FamilyRepository.state.collectAsState()
+    val activeProfile = com.nuvio.app.features.profiles.ProfileRepository.state.collectAsState().value.activeProfile?.profileIndex
+    val providers = remember(family, activeProfile) {
+        StreamingProviders.all.filter { com.nuvio.app.features.family.FamilyFeatures.hubAllowed(it.id.key) }
+    }
+    if (providers.isEmpty()) return
     NuvioShelfSection(
         title = "Streaming Services",
-        entries = StreamingProviders.all,
+        entries = providers,
         modifier = modifier,
         headerHorizontalPadding = sectionPadding,
         rowContentPadding = PaddingValues(horizontal = sectionPadding),

@@ -219,6 +219,8 @@ internal fun PlayerScreenContent(args: PlayerScreenArgs) {
                 partyPanelInset = partyPanelInset,
                 dockPartyPanel = dockPartyPanel,
             )
+            // Family rules that stop something mid-playback show the same blocked screen as a launch, over the player.
+            runtime.RenderFamilyBlock()
         }
     }
 }

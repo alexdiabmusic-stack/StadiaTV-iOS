@@ -650,7 +650,9 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             skipForwardSeconds = playerSettingsUiState.skipForwardSeconds,
             showSkipButtons = playerSettingsUiState.showSkipButtons,
             onResizeModeClick = { cycleResizeMode() },
-            onSpeedClick = if (!isLiveTvPlayback) {
+            onSpeedClick = if (!isLiveTvPlayback &&
+                com.nuvio.app.features.family.FamilyFeatures.allowed(com.nuvio.app.features.family.Feature.PlaybackSpeed, args.profileId)
+            ) {
                 {
                     showSpeedPanel = !showSpeedPanel
                     controlsActivityTick += 1
@@ -685,11 +687,15 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                 refreshTracks()
                 showAudioModal = true
             },
-            onCastClick = if (playbackSnapshot.castAvailable || playbackSnapshot.castDeviceName != null) {
+            onCastClick = if ((playbackSnapshot.castAvailable || playbackSnapshot.castDeviceName != null) &&
+                com.nuvio.app.features.family.FamilyGate.routeAllowed(args.profileId, com.nuvio.app.features.family.PlaybackRoute.Casting)
+            ) {
                 { playerController?.showCastDialog() }
             } else null,
             isCasting = playbackSnapshot.castDeviceName != null,
             onPictureInPictureClick = when {
+                // Picture in picture (and the mini player) are a playback route a parent can turn off.
+                !com.nuvio.app.features.family.FamilyGate.routeAllowed(args.profileId, com.nuvio.app.features.family.PlaybackRoute.PictureInPicture) -> null
                 pipAvailable -> {
                     {
                         InAppLogger.info("Player/PiP", "start requested")
@@ -930,7 +936,9 @@ private fun BoxScope.RenderPlaybackOverlays(
         renderedGestureFeedback = renderedGestureFeedback,
         initialLoadCompleted = initialLoadCompleted,
         pausedOverlayVisible = pausedOverlayVisible,
-        activeSkipInterval = activeSkipInterval.takeUnless { cinematic },
+        activeSkipInterval = activeSkipInterval.takeUnless {
+            cinematic || !com.nuvio.app.features.family.FamilyFeatures.allowed(com.nuvio.app.features.family.Feature.SkipIntro, args.profileId)
+        },
         skipsToPostCredits = activeSkipInterval?.internalSkipAction(skipIntervals, snapshotDurationMs, playbackSnapshot.positionMs)?.skipsToPostCredits == true,
         skipTargetKind = activeSkipInterval?.internalSkipAction(skipIntervals, snapshotDurationMs, playbackSnapshot.positionMs)?.kind,
         skipIntervalDismissed = skipIntervalDismissed,

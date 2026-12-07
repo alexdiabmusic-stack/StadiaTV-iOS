@@ -68,14 +68,18 @@ Supabase's security advisor reports, by design:
 | Have a parent open Settings with the PIN, then leave it and come back | Grown-ups page again (was a bypass on iOS native tabs before the fix; verified) |
 | Have a parent unlock Family Center on their profile, then switch to the kids profile | The switch ends the session; Settings shows the grown-ups page (was a bypass before the fix; verified) |
 | Find a blocked title in Home, search or Continue Watching | Not listed for the restricted profile (verified for Home and search; Continue Watching was a gap before the fix) |
+| Switch channel from the player's channel list | Judged like a fresh start (was a bypass before the fix) |
+| Start a blocked or paused title from the stream picker | Blocked screen before any source list (verified) |
+| Download with downloads switched off | Refused in `DownloadsRepository`, not only by hiding the button |
+| Use a tab a parent switched off (Search, Live TV, Sports) | Tab removed live; a profile left on it is sent Home |
 | Remove the app's data | Restrictions are gone on that device until it rejoins; the household and other devices are unaffected. Parents see the device stop reporting |
 
 What is **not** yet protected (open gaps):
 
-* The Live TV guide and channel lists are not filtered for restricted profiles (live playback is still checked by the player
-  gate).
-* The casting, AirPlay, picture-in-picture and Download buttons are not hidden (the Download button shows on a kids
-  profile's details page even with downloads switched off).
-* Search's "Popular searches" chips and mood cards are fixed text and are shown to every profile; the titles behind them are
-  filtered.
-* Browse filtering covers the shared Compose app only.
+* System screen mirroring and AirPlay from Control Center can't be blocked by an app; the AirPlay switch has no effect.
+* Streaming hubs set to "approved titles only" aren't filtered down to approved titles yet (the hub on/off and per-hub
+  blocks are enforced).
+* Live TV list filtering is built but has not been watched working (no IPTV playlist on the test device); the player gate
+  still judges every channel, including in-player channel switches.
+* Browse filtering and every control above cover the shared Compose app only (iPhone, iPad, Android phone). The Fire TV and
+  Mac apps have no family code: a child on those devices is not restricted.

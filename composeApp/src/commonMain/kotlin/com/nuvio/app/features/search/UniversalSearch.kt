@@ -296,7 +296,8 @@ private fun UniversalSearchScreen(
     val watchedUiState by WatchedRepository.uiState.collectAsStateWithLifecycle()
     val fullyWatchedSeriesKeys by WatchedRepository.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
     val networkStatus by NetworkStatusRepository.uiState.collectAsStateWithLifecycle()
-    val liveTv by LiveTvRepository.uiState.collectAsStateWithLifecycle()
+    val rawLiveTv by LiveTvRepository.uiState.collectAsStateWithLifecycle()
+    val liveTv = com.nuvio.app.features.family.rememberFamilyLiveState(rawLiveTv)
     val known by SportsRepository.known.collectAsStateWithLifecycle()
     val events by SportsRepository.events.collectAsStateWithLifecycle()
     val news by SportsNews.state.collectAsStateWithLifecycle()
@@ -439,11 +440,32 @@ private fun UniversalSearchScreen(
     val songs: List<Song> = remember(model.music) { model.music.mapNotNull { (it as? SearchResult.Track)?.song ?: (it as? SearchResult.TopTrack)?.song } }
 
     // Collections that match the words typed (a franchise, a family, a holiday). Matched on the device, so it costs no request.
+    // Family rules: sports, people pages, live channels and podcasts leave the results when the profile can't use them.
+    val familyRestricted = com.nuvio.app.features.family.rememberRestrictedPolicy() != null
+    // Discover grids are filtered as one list (not row by row), so hidden titles leave no gaps.
+    val familyDiscoverItems = com.nuvio.app.features.family.FamilyBrowse.visible(discoverUiState.items)
+    val familyDiscoverUiState = remember(discoverUiState, familyDiscoverItems) {
+        if (familyDiscoverItems === discoverUiState.items) discoverUiState else discoverUiState.copy(items = familyDiscoverItems)
+    }
+    val familySports = com.nuvio.app.features.family.rememberFamilyFeature(com.nuvio.app.features.family.Feature.Sports)
+    val familyPeople = com.nuvio.app.features.family.rememberFamilyFeature(com.nuvio.app.features.family.Feature.CastAndCrewPages)
+    val familyLiveTv = com.nuvio.app.features.family.rememberFamilyFeature(com.nuvio.app.features.family.Feature.LiveTv)
+    val familyPodcasts = com.nuvio.app.features.family.rememberFamilyFeature(com.nuvio.app.features.family.Feature.Podcasts)
+    val familyScopeAllowed = { s: UniversalScope ->
+        when (s) {
+            UniversalScope.Sports -> familySports
+            UniversalScope.People -> familyPeople
+            UniversalScope.Channels -> familyLiveTv
+            UniversalScope.Podcasts -> familyPodcasts
+            else -> true
+        }
+    }
     val allCollectionHits = remember(q) { if (active) CollectionSearch.search(q, 6) else emptyList() }
     val collectionHits = com.nuvio.app.features.family.FamilyBrowse.visibleCollections(allCollectionHits)
     val hasMedia = uiState.sections.isNotEmpty()
     val hasSports = teams.isNotEmpty() || remoteTeams.isNotEmpty() || model.sports.players.isNotEmpty() || matches.isNotEmpty() || leagues.isNotEmpty() || stories.isNotEmpty()
-    val anything = hasMedia || collectionHits.isNotEmpty() || model.people.isNotEmpty() || hasSports || model.music.isNotEmpty() || shows.isNotEmpty() || channels.isNotEmpty()
+    val anything = hasMedia || collectionHits.isNotEmpty() || (familyPeople && model.people.isNotEmpty()) || (familySports && hasSports) ||
+        model.music.isNotEmpty() || (familyPodcasts && shows.isNotEmpty()) || (familyLiveTv && channels.isNotEmpty())
     val loadingMedia = (uiState.isLoading || addonManifestsLoading) && !hasMedia
 
     LaunchedEffect(q, hasMedia, uiState.isLoading) {
@@ -454,7 +476,7 @@ private fun UniversalSearchScreen(
         val discoverColumns = remember(maxWidth) { posterGridColumnCountForWidth(maxWidth) }
         val sectionPadding = remember(maxWidth) { homeSectionHorizontalPaddingForWidth(maxWidth.value) }
         val edge = Modifier.padding(horizontal = NuvioTokens.Space.s16)
-        val show = { s: UniversalScope -> scope == UniversalScope.All || scope == s }
+        val show = { s: UniversalScope -> (scope == UniversalScope.All || scope == s) && familyScopeAllowed(s) }
         val limit = { all: Int, one: Int -> if (scope == UniversalScope.All) all else one }
         val seeAll = { s: UniversalScope -> if (scope == UniversalScope.All) ({ model.scope = s }) else null }
 
@@ -509,7 +531,7 @@ private fun UniversalSearchScreen(
                     Spacer(Modifier.height(10.dp))
                     if (q.isNotBlank()) {
                         LazyRow(contentPadding = PaddingValues(horizontal = NuvioTokens.Space.s16), horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8)) {
-                            items(UniversalScope.entries.filter { it != UniversalScope.Music || ExperienceFeatures.MUSIC_ENABLED }, key = { it.name }) { s -> SearchPill(s.label, selected = scope == s, onClick = { model.scope = s }) }
+                            items(UniversalScope.entries.filter { (it != UniversalScope.Music || ExperienceFeatures.MUSIC_ENABLED) && familyScopeAllowed(it) }, key = { it.name }) { s -> SearchPill(s.label, selected = scope == s, onClick = { model.scope = s }) }
                         }
                         if (parsed.isStructured) {
                             Spacer(Modifier.height(8.dp))
@@ -522,7 +544,7 @@ private fun UniversalSearchScreen(
                         Spacer(Modifier.height(10.dp))
                     } else {
                         LazyRow(contentPadding = PaddingValues(horizontal = NuvioTokens.Space.s16), horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8)) {
-                            items(IdleTab.entries, key = { it.name }) { tab ->
+                            items(IdleTab.entries.filter { it != IdleTab.Sports || familySports }, key = { it.name }) { tab ->
                                 SearchPill(tab.label, selected = model.idleTab == tab, onClick = {
                                     model.idleTab = tab
                                     when (tab) {
@@ -535,7 +557,7 @@ private fun UniversalSearchScreen(
                         }
                         if (model.idleTab == IdleTab.Movies || model.idleTab == IdleTab.Series) {
                             DiscoverFilterRow(
-                                state = discoverUiState,
+                                state = familyDiscoverUiState,
                                 modifier = Modifier.padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 4.dp),
                                 onTypeSelected = SearchRepository::selectDiscoverType,
                                 onCatalogSelected = SearchRepository::selectDiscoverCatalog,
@@ -580,9 +602,10 @@ private fun UniversalSearchScreen(
                             fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                             onPosterClick = onPosterClick,
                             onPosterLongClick = onPosterLongClick,
+                            restricted = familyRestricted,
                         )
                         IdleTab.Movies, IdleTab.Series -> discoverContent(
-                            state = discoverUiState,
+                            state = familyDiscoverUiState,
                             isSourceLoading = addonManifestsLoading,
                             columns = discoverColumns,
                             networkCondition = networkStatus.condition,

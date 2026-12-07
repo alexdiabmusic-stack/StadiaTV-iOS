@@ -127,6 +127,15 @@ fun ProviderHubScreen(
     modifier: Modifier = Modifier,
 ) {
     val provider = remember(providerKey) { StreamingProviders.of(providerKey) } ?: return
+    // Family rules: a hub the profile can't open (hubs off, or this one blocked) is never drawn, wherever it was opened from.
+    val familyHubAllowed = run {
+        val family by com.nuvio.app.features.family.FamilyRepository.state.collectAsState()
+        remember(family, providerKey) { com.nuvio.app.features.family.FamilyFeatures.hubAllowed(providerKey) }
+    }
+    if (!familyHubAllowed) {
+        androidx.compose.runtime.LaunchedEffect(Unit) { onBack() }
+        return
+    }
     val theme = provider.theme
     val isBrandPage = pageKey.startsWith("brand:")
     var currentPage by rememberSaveable(providerKey, pageKey) { mutableStateOf(pageKey) }

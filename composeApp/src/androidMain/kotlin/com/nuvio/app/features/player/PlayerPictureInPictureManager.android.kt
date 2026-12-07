@@ -26,6 +26,13 @@ internal object PlayerPictureInPictureManager {
     private var pendingPictureInPictureExitCheck: Runnable? = null
     private var pausePlaybackCallback: (() -> Unit)? = null
 
+    /** False while a profile whose family rules forbid picture in picture is playing: no automatic entry at all. */
+    @Volatile var familyAllowed: Boolean = true
+        set(value) {
+            if (field != value) lastAppliedSessionState = null // re-apply the auto-enter flag on the next update
+            field = value
+        }
+
     fun updateSession(
         activity: Activity,
         isActive: Boolean,
@@ -93,6 +100,7 @@ internal object PlayerPictureInPictureManager {
 
     private fun enterIfEligible(activity: Activity): Boolean {
         if (!activity.canUsePictureInPicture()) return false
+        if (!familyAllowed) return false
         if (!sessionState.isActive || !sessionState.isPlaying) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activity.isInPictureInPictureMode) return false
         return runCatching { activity.enterPictureInPictureMode(buildParams()) }.getOrDefault(false)
@@ -102,7 +110,7 @@ internal object PlayerPictureInPictureManager {
         val builder = PictureInPictureParams.Builder()
         buildAspectRatio(sessionState.videoSize)?.let(builder::setAspectRatio)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            builder.setAutoEnterEnabled(sessionState.isActive && sessionState.isPlaying)
+            builder.setAutoEnterEnabled(familyAllowed && sessionState.isActive && sessionState.isPlaying)
             builder.setSeamlessResizeEnabled(true)
         }
         return builder.build()

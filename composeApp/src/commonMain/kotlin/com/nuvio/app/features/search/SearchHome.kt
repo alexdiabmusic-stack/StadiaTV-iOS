@@ -123,12 +123,14 @@ internal fun LazyListScope.searchHomeSections(
     fullyWatchedSeriesKeys: Set<String>,
     onPosterClick: ((MetaPreview) -> Unit)?,
     onPosterLongClick: ((MetaPreview) -> Unit)?,
+    /** A profile with family rules: family chips only and no mood categories (their names are fixed text). */
+    restricted: Boolean = false,
 ) {
     // Every section uses Home's shelf: the same heading, spacing and edge-to-edge rows.
     item(key = "sh-popular") {
         NuvioShelfSection(
-            title = "Popular searches",
-            entries = SEARCH_POPULAR,
+            title = if (restricted) "Try these" else "Popular searches",
+            entries = if (restricted) SEARCH_POPULAR_FAMILY else SEARCH_POPULAR,
             modifier = Modifier.padding(bottom = SECTION_GAP),
             headerHorizontalPadding = 16.dp,
             rowContentPadding = PaddingValues(horizontal = 16.dp),
@@ -157,7 +159,7 @@ internal fun LazyListScope.searchHomeSections(
             ExploreCollectionCard(collection, 250.dp, onClick = { onOpen(SearchPage.Explore(collection.id)) })
         }
     }
-    item(key = "sh-microgenres") {
+    if (!restricted) item(key = "sh-microgenres") {
         // Categories with real titles behind them, the ones this profile's taste leans towards first; hidden until there are enough.
         val taste = RecommendationEngine.state.collectAsState().value
             .forProfile(com.nuvio.app.features.profiles.ProfileRepository.activeProfileId).taste
@@ -310,6 +312,7 @@ private fun GridPageContent(
         value = null
         value = spec?.let { SearchBrowseData.list(it) }.orEmpty()
     }
+    val visibleItems = items?.let { com.nuvio.app.features.family.FamilyBrowse.visible(it) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = posterGridColumnCountForWidth(maxWidth)
         LazyColumn(
@@ -324,7 +327,8 @@ private fun GridPageContent(
                     }
                 }
             }
-            val list = items
+            // Filtered as one list, so hidden titles never leave gaps in a grid row.
+            val list = visibleItems
             when {
                 list == null -> items(2) { PosterGridSkeletonRow(columns = columns, modifier = Modifier.padding(horizontal = 16.dp)) }
                 list.isEmpty() -> item(key = "empty") {

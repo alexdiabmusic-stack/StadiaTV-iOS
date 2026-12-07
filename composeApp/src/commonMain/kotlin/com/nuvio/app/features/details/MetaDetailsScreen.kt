@@ -217,6 +217,17 @@ fun MetaDetailsScreen(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     modifier: Modifier = Modifier,
 ) {
+    // Family rules: controls a restricted profile can't use are left out (the actions are also checked where they run).
+    val familyDownloads = com.nuvio.app.features.family.rememberFamilyFeature(com.nuvio.app.features.family.Feature.Downloads)
+    val familyExternal = com.nuvio.app.features.family.rememberFamilyFeature(com.nuvio.app.features.family.Feature.ExternalPlayers)
+    val familyPeople = com.nuvio.app.features.family.rememberFamilyFeature(com.nuvio.app.features.family.Feature.CastAndCrewPages)
+    val familyRelated = com.nuvio.app.features.family.rememberFamilyFeature(com.nuvio.app.features.family.Feature.RelatedRecommendations)
+    // The page's own trailer starts by itself, so it follows "previews that play by themselves" (and calm/bedtime modes).
+    val familyAutoplayPreviews = com.nuvio.app.features.family.rememberFamilyFeature(com.nuvio.app.features.family.Feature.AutoplayPreviews)
+    @Suppress("NAME_SHADOWING") val onDownload = onDownload?.takeIf { familyDownloads }
+    @Suppress("NAME_SHADOWING") val onPlayExternally = onPlayExternally?.takeIf { familyExternal }
+    @Suppress("NAME_SHADOWING") val onCastClick = onCastClick?.takeIf { familyPeople }
+    @Suppress("NAME_SHADOWING") val onOpenMoreLikeThis = onOpenMoreLikeThis?.takeIf { familyRelated }
     val hubProvider = remember(providerKey) { providerKey?.let { com.nuvio.app.features.providerhub.StreamingProviders.of(it) } }
     val playbackAvailability = rememberPlaybackAvailability()
     val shuffleProfile by remember {
@@ -503,7 +514,7 @@ fun MetaDetailsScreen(
             }
 
             displayedMeta != null -> {
-                val meta = displayedMeta
+                val meta = com.nuvio.app.features.family.rememberFamilyDetailsMeta(displayedMeta)
                 val metaPreview = remember(meta) { meta.toMetaPreview() }
                 val todayIsoDate = CurrentDateProvider.todayIsoDate()
                 val isSaved = remember(
@@ -731,7 +742,8 @@ fun MetaDetailsScreen(
                 }
                 val heroTrailerPlaybackEnabled = AppFeaturePolicy.heroTrailerPlaybackSupported &&
                     inAppTrailerPlaybackEnabled &&
-                    metaScreenSettingsUiState.heroTrailerPlayback
+                    metaScreenSettingsUiState.heroTrailerPlayback &&
+                    familyAutoplayPreviews
                 var heroTrailerPlaybackSource by remember(meta.id, heroTrailerCandidate?.id) { mutableStateOf<TrailerPlaybackSource?>(null) }
                 var heroTrailerReady by remember(meta.id, heroTrailerCandidate?.id) { mutableStateOf(false) }
                 var heroTrailerFinished by remember(meta.id, heroTrailerCandidate?.id) { mutableStateOf(false) }

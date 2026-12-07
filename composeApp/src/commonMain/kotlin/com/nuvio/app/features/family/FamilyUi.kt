@@ -213,7 +213,8 @@ internal fun FamilyBlockedScreen(
     check: FamilyGate.Check,
     title: String,
     onBack: () -> Unit,
-    onAllowed: () -> Unit,
+    /** Called once something may have changed: [parentApproved] is true when a parent has just confirmed with the PIN. */
+    onAllowed: (parentApproved: Boolean) -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
     val scope = rememberCoroutineScope()
@@ -303,7 +304,7 @@ internal fun FamilyBlockedScreen(
                     // The PIN here authorises this one decision. Close the parent session straight after, or the child would
                     // hold an unlocked device (profile switches, Family Center) for the rest of the session.
                     val offline = FamilyRepository.state.value.offlineParentUnlock
-                    if (offline) { FamilyRepository.lockParent(); onAllowed(); return@launch }
+                    if (offline) { FamilyRepository.lockParent(); onAllowed(true); return@launch }
                     val facts = check.facts
                     val r = if (isTime) {
                         FamilyRepository.addTime(profile.profileIndex, 15, "Added at the player")
@@ -319,7 +320,7 @@ internal fun FamilyBlockedScreen(
                     FamilyRepository.lockParent()
                     r.onSuccess {
                         FamilyRepository.sync()
-                        onAllowed()
+                        onAllowed(true)
                     }.onFailure { note = familyErrorText((it as? FamilyApiException)?.code ?: "offline") }
                 }
             },

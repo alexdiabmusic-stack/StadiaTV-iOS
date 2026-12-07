@@ -82,7 +82,7 @@ Episodes use the series certificate, marked `SeriesLevel`, because per-episode c
 
 ```
 Settings › Family Center (parent, PIN)          Player / profile switch (any profile)
-        │ family_put_policy …                            │ FamilyGate / FamilyProfileGate
+        │ family_put_policy …                            │ FamilyGate / FamilyProfileGate / FamilyFeatures
         ▼                                                ▼
  bannertv Supabase (family schema) ◀── family_pull every 30 s ── FamilyRepository (snapshot in Keychain)
                                    ◀── family_report_usage (5 s ticks, sent each pull)
@@ -90,20 +90,15 @@ Settings › Family Center (parent, PIN)          Player / profile switch (any p
 
 ## Known rough edges (not security holes)
 
-* The stream picker opens before the family check, so a child picks a source and only then sees the blocked screen.
-* The blocked screen sits on the player route, which forces landscape on phones; the PIN pad has a two-column landscape
-  layout for this. After leaving the player, the app can stay in landscape until the phone is turned.
-* When the next episode is blocked inside the player, playback stops with a short message and returns to the source list
-  instead of showing the blocked screen with "Ask a grown-up".
-* In landscape, the on-screen keyboard covers the fields of the "Reset the parent PIN" dialog while typing (Return
-  dismisses it). Portrait is fine.
-* After creating a household, Family Center starts locked; the parent must type the new PIN once to edit anything.
 * Browse rows fill in after the certificate lookups finish (pending titles are hidden), so on a cold cache rows appear a
   moment later and Top 10 numbers can shift while titles are decided.
 * Grid screens filter each grid row separately, so a row can come out shorter than its neighbours.
 * A hidden title inside a row that isn't filtered at list level leaves its spacing behind (card backstop only). The same
   goes for hidden collection cards in the collections browser grid.
-* Collections with no art title (episode collections and a few others) are hidden from restricted profiles altogether.
+* Collections whose titles have no art title at all are hidden from restricted profiles (fail closed).
+* On iOS, every native tab has its own Compose host. Rebuilding the `TabView` (changing its `.id`) makes new hosts that can
+  stay on their first frame, so tabs the family rules hide are dropped from the bar in place, not by changing the `.id`.
+* The AirPlay and "next movie by itself" switches are stored and decided but have nothing to act on in the app yet.
 
 ## Sync and conflicts
 

@@ -133,8 +133,24 @@ final class OrientationLockCoordinator {
             (playerPrefersPortrait || NuvioFoldPosture.shared.isHalfOpen) ? .portrait : .landscape
         let nextOrientations: UIInterfaceOrientationMask = locked ? lockedOrientations : .allButUpsideDown
         guard nextOrientations != supportedOrientations else { return }
+        let wasLocked = supportedOrientations != .allButUpsideDown
+        if locked && !wasLocked {
+            // Remember how the app was held before the player turned it, so leaving the player can turn it back.
+            portraitBeforeLock = currentInterfaceOrientation?.isPortrait ?? true
+        }
         supportedOrientations = nextOrientations
         requestOrientationUpdate(for: nextOrientations, forceRotate: locked)
+        if !locked && wasLocked && portraitBeforeLock && UIDevice.current.userInterfaceIdiom == .phone {
+            // Allowing every orientation again doesn't rotate the screen by itself (the interface stayed landscape until
+            // the phone was turned), so a phone that was upright before the player is put back upright once.
+            requestOrientationUpdate(for: .portrait, forceRotate: false)
+        }
+    }
+
+    private var portraitBeforeLock = true
+
+    private var currentInterfaceOrientation: UIInterfaceOrientation? {
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.interfaceOrientation }.first
     }
 
     private func requestOrientationUpdate(for mask: UIInterfaceOrientationMask, forceRotate: Bool) {

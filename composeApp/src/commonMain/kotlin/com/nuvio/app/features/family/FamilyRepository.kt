@@ -266,6 +266,9 @@ internal object FamilyRepository {
         val recovery = r.str("recovery_code")!!
         _state.update { it.copy(pendingRecoveryCode = recovery) }
         sync()
+        // The parent has just chosen the PIN, so open a parent session with it: Family Center is ready to set up profiles
+        // without asking for the PIN again. It locks after the usual 10 minutes, or when Family Center closes.
+        unlock(pin)
         recovery
     }
 

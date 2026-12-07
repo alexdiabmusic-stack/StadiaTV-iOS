@@ -57,7 +57,9 @@ internal fun PlayerScreenRuntime.postPlayInput(nowMs: Long): PostPlayInput {
     val info = nextEpisodeInfo
     val isEpisode = isEpisodePlayback
     val autoplayAllowed = playerSettingsUiState.streamAutoPlayNextEpisodeEnabled &&
-        info?.hasAired == true && !isPartyControlLocked && !watchCreditsChosen
+        info?.hasAired == true && !isPartyControlLocked && !watchCreditsChosen &&
+        // A parent can turn autoplay off; the next episode is still offered as a button.
+        com.nuvio.app.features.family.FamilyFeatures.allowed(com.nuvio.app.features.family.Feature.AutoplayNextEpisode, args.profileId)
     val prepared = preparedNextEpisode?.takeUnless { it.isStale(nowMs) }
     val availability = when {
         !isEpisode || info == null -> NextEpisodeAvailability.NONE

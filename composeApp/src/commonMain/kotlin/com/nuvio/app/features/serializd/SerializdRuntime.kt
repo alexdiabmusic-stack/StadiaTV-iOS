@@ -66,6 +66,8 @@ internal object SerializdRuntime {
         profileId: Int, metaId: String, season: Int, episode: Int, showName: String, episodeTitle: String?, poster: String?, snapshot: PlayerPlaybackSnapshot,
     ) {
         if (metaId.isBlank()) return
+        // Family rules: a profile with third-party sync switched off never sends what it watches.
+        if (!com.nuvio.app.features.family.FamilyFeatures.allowed(com.nuvio.app.features.family.Feature.ThirdPartySync, profileId)) return
         val m = manager
         if (m.accountOf(profileId) == null) return
         val tmdb = tmdbByMeta[metaId]

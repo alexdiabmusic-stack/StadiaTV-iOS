@@ -70,3 +70,10 @@ internal actual object FamilySecureStore {
     private fun decode(value: String): ByteArray = Base64.decode(value, Base64.NO_WRAP)
 }
 
+
+/** Android enters picture in picture on its own when the user leaves the playing app; the manager refuses that when off. */
+internal actual fun familySetAutomaticPictureInPicture(allowed: Boolean) {
+    com.nuvio.app.features.player.PlayerPictureInPictureManager.familyAllowed = allowed
+}
+
+internal actual fun familyPublishHiddenTabs(names: List<String>) = Unit

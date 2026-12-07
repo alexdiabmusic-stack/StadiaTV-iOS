@@ -239,8 +239,9 @@ object ParentalPolicyEngine {
             Feature.PictureInPicture -> f.pictureInPicture
             Feature.ExternalPlayers -> f.externalPlayers && device?.externalPlayersAllowed != false
             Feature.Trailers -> f.trailers
-            Feature.AutoplayNextEpisode -> f.autoplayNextEpisode
-            Feature.AutoplayNextMovie -> f.autoplayNextMovie
+            // Bedtime mode winds down: nothing starts by itself.
+            Feature.AutoplayNextEpisode -> f.autoplayNextEpisode && !profile.bedtimeMode
+            Feature.AutoplayNextMovie -> f.autoplayNextMovie && !profile.bedtimeMode
             Feature.AutoplayPreviews -> f.autoplayPreviews && !profile.bedtimeMode && !profile.sensoryFriendly
             Feature.ContentRequests -> f.contentRequests
             Feature.Podcasts -> f.podcasts

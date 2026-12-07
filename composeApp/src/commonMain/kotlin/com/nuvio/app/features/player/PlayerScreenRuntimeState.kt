@@ -168,6 +168,13 @@ internal class PlayerScreenRuntime(
     var activeInitialPositionMs by mutableStateOf(initialPositionMs)
     var activeInitialProgressFraction by mutableStateOf(initialProgressFraction)
     var shouldPlay by mutableStateOf(true)
+    /** Set when family rules stop something inside the player (next episode, another channel, a rule change): the blocked screen shows. */
+    var familyBlock by mutableStateOf<com.nuvio.app.features.family.FamilyGate.Check?>(null)
+    var familyBlockTitle by mutableStateOf("")
+    /** The channel that was asked for when [familyBlock] was raised by a channel switch; it plays if a grown-up allows it. */
+    var familyPendingChannel: com.nuvio.app.features.livetv.LiveTvChannel? = null
+    /** True when a grown-up allowed what is playing (an approval or the PIN); re-checks then only stop it for new blocks. */
+    var familyAllowedAtLaunch: Boolean = com.nuvio.app.features.family.FamilyGate.launchWasApproved(args.launchId)
     var resizeMode by mutableStateOf(playerSettingsUiState.resizeMode)
     var videoZoom by mutableStateOf(1f)
     var rawVideoZoom: Float = 1f

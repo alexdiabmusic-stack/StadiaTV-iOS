@@ -263,6 +263,18 @@ class FamilyPolicyEngineTest {
         assertFalse(ParentalPolicyEngine.evaluateFeatureAccess(Feature.Settings, kids).allowed)
     }
 
+    @Test fun bedtimeAndCalmModesStopAutoplay() {
+        val kidsFeaturesOn = kids.copy(features = kids.features.copy(autoplayNextEpisode = true, autoplayNextMovie = true, autoplayPreviews = true))
+        assertTrue(ParentalPolicyEngine.evaluateFeatureAccess(Feature.AutoplayNextEpisode, kidsFeaturesOn).allowed)
+        val bedtime = kidsFeaturesOn.copy(bedtimeMode = true)
+        for (f in listOf(Feature.AutoplayNextEpisode, Feature.AutoplayNextMovie, Feature.AutoplayPreviews)) {
+            assertFalse(ParentalPolicyEngine.evaluateFeatureAccess(f, bedtime).allowed, "$f should be off at bedtime")
+        }
+        val calm = kidsFeaturesOn.copy(sensoryFriendly = true)
+        assertFalse(ParentalPolicyEngine.evaluateFeatureAccess(Feature.AutoplayPreviews, calm).allowed)
+        assertTrue(ParentalPolicyEngine.evaluateFeatureAccess(Feature.AutoplayNextEpisode, calm).allowed)
+    }
+
     @Test fun adultPresetIsUnrestricted() {
         assertFalse(adult.isRestricted)
         assertTrue(kids.isRestricted)

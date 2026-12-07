@@ -267,6 +267,26 @@ object ExploreResolver {
         return best.str("file_path")?.let { "https://image.tmdb.org/t/p/w500$it" }
     }
 
+    /**
+     * The title a collection's card artwork comes from, found the same way [art] finds the backdrop: the hand-picked art
+     * title, else (for holiday episode collections) the featured episode's series, else the first listed title with a
+     * backdrop, else its first child collection's. Parental controls judge a collection card by this title.
+     */
+    suspend fun artTitle(collection: ExploreCollection): MetaPreview? {
+        fun ref(r: TitleRef) = MetaPreview(id = "tmdb:${r.tmdbId}", type = if (r.tv) "series" else "movie", name = collection.title)
+        (collection.art ?: collection.logo)?.let { return ref(it) }
+        collection.episodes?.let { id ->
+            HolidayEpisodes.featured(HolidayEpisodes.of(id), 0).firstOrNull { it.still != null }?.let {
+                return MetaPreview(id = "tmdb:${it.seriesTmdbId}", type = "series", name = it.seriesName)
+            }
+        }
+        cached(collection.id)?.allItems()?.firstOrNull { it.banner != null }?.let { return it }
+        collection.sections.firstOrNull()?.source?.let { first ->
+            runCatching { fetch(first).items }.getOrDefault(emptyList()).firstOrNull { it.banner != null }?.let { return it }
+        }
+        return ExploreCatalog.children(collection).firstOrNull()?.let { artTitle(it) }
+    }
+
     /** For a collection with no art title: the backdrop of the first title it lists, or of its first child collection's. */
     private suspend fun fallbackBackdrop(collection: ExploreCollection): String? {
         cached(collection.id)?.allItems()?.firstNotNullOfOrNull { it.banner }?.let { return it }

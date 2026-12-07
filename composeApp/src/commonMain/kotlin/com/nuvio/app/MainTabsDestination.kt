@@ -310,7 +310,7 @@ internal fun mainFloatingNavigationItems(
     defaultIconColorOverride: Color? = null,
 ): List<FloatingNavigationItem> = buildList {
     val experienceMode by ExperienceRepository.mode.collectAsStateWithLifecycle()
-    experienceMode.tabs(showLiveTv).forEach { tab ->
+    com.nuvio.app.features.family.familyFilteredTabs(experienceMode.tabs(showLiveTv)).forEach { tab ->
         when (tab) {
             AppScreenTab.Home -> add(
                 FloatingNavigationItem(
@@ -408,7 +408,7 @@ internal fun MainClassicNavigationBar(
 ) {
     NuvioClassicNavigationBar(modifier) {
         val experienceMode by ExperienceRepository.mode.collectAsStateWithLifecycle()
-        experienceMode.tabs(showLiveTv).forEach { tab ->
+        com.nuvio.app.features.family.familyFilteredTabs(experienceMode.tabs(showLiveTv)).forEach { tab ->
             when (tab) {
                 AppScreenTab.Home -> NavItem(
                     selected = highlightedTab == AppScreenTab.Home,

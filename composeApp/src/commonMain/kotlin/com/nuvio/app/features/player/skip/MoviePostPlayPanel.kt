@@ -287,7 +287,8 @@ private fun FeaturedDetails(
     val saved by remember(library, preview.id, preview.type) { derivedStateOf { LibraryRepository.isSaved(preview.id, preview.type) } }
     var menuOpen by remember(preview.id) { mutableStateOf(false) }
 
-    val trailer: MetaTrailer? = remember(details) { details?.trailers?.let(::selectHeroTrailer) }
+    val familyTrailers = com.nuvio.app.features.family.rememberFamilyFeature(com.nuvio.app.features.family.Feature.Trailers)
+    val trailer: MetaTrailer? = remember(details, familyTrailers) { details?.trailers?.takeIf { familyTrailers }?.let(::selectHeroTrailer) }
     val trailerState = rememberPostPlayTrailer(preview.id)
     val uriHandler = LocalUriHandler.current
     val inApp = AppFeaturePolicy.trailerPlaybackMode == TrailerPlaybackMode.IN_APP

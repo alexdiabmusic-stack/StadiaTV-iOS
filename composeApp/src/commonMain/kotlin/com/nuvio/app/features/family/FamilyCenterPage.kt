@@ -1,5 +1,7 @@
 package com.nuvio.app.features.family
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -304,9 +306,14 @@ private fun ResetPinDialog(onDismiss: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        // In landscape the keyboard takes most of the height: the dialog sits above it and its fields scroll into view.
+        modifier = Modifier.imePadding(),
         title = { Text("Reset the parent PIN") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text("Enter the recovery code you saved when the household was created. Only parent devices can do this.")
                 Field("Recovery code", code) { code = it.uppercase().take(30) }
                 PinField("New PIN", pin) { pin = it }
@@ -417,6 +424,15 @@ private fun ProfileEditor(profile: NuvioProfile, policy: ProfilePolicy, state: F
             listOf(LiveTvAccess.Off to "Off", LiveTvAccess.ApprovedOnly to "Approved channels", LiveTvAccess.Filtered to "Filtered", LiveTvAccess.Full to "Full")
                 .forEach { (v, l) -> Chip(l, f.liveTv == v, onClick = { draft = draft.copy(features = f.copy(liveTv = v)) }) }
         }
+        if (f.liveTv != LiveTvAccess.Off) {
+            val live = draft.liveTv
+            ChipGroup("Channel guide", "Safe shows only allowed channels; the others also list channels a grown-up can allow") {
+                listOf(GuideMode.SafeGuide to "Safe", GuideMode.LockedGuide to "Locked", GuideMode.FullGuideWithApproval to "Full, ask to watch")
+                    .forEach { (v, l) -> Chip(l, live.guideMode == v, onClick = { draft = draft.copy(liveTv = live.copy(guideMode = v)) }) }
+            }
+            Switch("Hide news channels", live.hideNews, isTablet) { draft = draft.copy(liveTv = live.copy(hideNews = it)) }
+            Switch("Hide pay-per-view channels", live.hidePayPerView, isTablet) { draft = draft.copy(liveTv = live.copy(hidePayPerView = it)) }
+        }
         Switch("Search", f.textSearch, isTablet) { draft = draft.copy(features = f.copy(textSearch = it)) }
         Switch("Sports", f.sports, isTablet) { draft = draft.copy(features = f.copy(sports = it)) }
         Switch("Streaming hubs", f.streamingHubs, isTablet) { draft = draft.copy(features = f.copy(streamingHubs = it)) }
@@ -424,6 +440,39 @@ private fun ProfileEditor(profile: NuvioProfile, policy: ProfilePolicy, state: F
         Switch("Trailers", f.trailers, isTablet) { draft = draft.copy(features = f.copy(trailers = it)) }
         Switch("Play the next episode automatically", f.autoplayNextEpisode, isTablet) { draft = draft.copy(features = f.copy(autoplayNextEpisode = it)) }
         Switch("Other video players", f.externalPlayers, isTablet) { draft = draft.copy(features = f.copy(externalPlayers = it)) }
+        Switch("Casting", f.casting, isTablet) { draft = draft.copy(features = f.copy(casting = it)) }
+        Switch("AirPlay", f.airPlay, isTablet) { draft = draft.copy(features = f.copy(airPlay = it)) }
+        Switch("Picture in picture", f.pictureInPicture, isTablet) { draft = draft.copy(features = f.copy(pictureInPicture = it)) }
+        Switch("Keep playing in the background", f.backgroundPlayback, isTablet) { draft = draft.copy(features = f.copy(backgroundPlayback = it)) }
+        Switch("Playback speed", f.playbackSpeed, isTablet) { draft = draft.copy(features = f.copy(playbackSpeed = it)) }
+        Switch("Skip intro", f.skipIntro, isTablet) { draft = draft.copy(features = f.copy(skipIntro = it)) }
+        Switch("Previews that play by themselves", f.autoplayPreviews, isTablet) { draft = draft.copy(features = f.copy(autoplayPreviews = it)) }
+        Switch("Cast and crew pages", f.castAndCrewPages, isTablet) { draft = draft.copy(features = f.copy(castAndCrewPages = it)) }
+        Switch("More like this", f.relatedRecommendations, isTablet) { draft = draft.copy(features = f.copy(relatedRecommendations = it)) }
+        Switch("Character pages", f.characterBrowsing, isTablet) { draft = draft.copy(features = f.copy(characterBrowsing = it)) }
+        Switch("Podcasts", f.podcasts, isTablet) { draft = draft.copy(features = f.copy(podcasts = it)) }
+        Switch("Letterboxd and Serializd sync", f.thirdPartySync, isTablet) { draft = draft.copy(features = f.copy(thirdPartySync = it)) }
+        if (f.streamingHubs) {
+            ChipGroup("Hidden streaming hubs", "Tap a service to hide its hub from this profile") {
+                com.nuvio.app.features.providerhub.StreamingProviders.all.forEach { p ->
+                    val key = p.id.key
+                    val hidden = key in draft.blockedHubs
+                    Chip(p.name, hidden, onClick = { draft = draft.copy(blockedHubs = if (hidden) draft.blockedHubs - key else draft.blockedHubs + key) })
+                }
+            }
+        }
+        if (f.characterBrowsing && draft.usesKidsInterface) {
+            ChipGroup("Hidden characters", "Tap a character to take it off this profile's Home") {
+                KidsCatalog.characterHubs.forEach { id ->
+                    val title = com.nuvio.app.features.explore.ExploreCatalog[id]?.title ?: return@forEach
+                    val hidden = id in draft.hiddenCharacterHubs
+                    Chip(title, hidden, onClick = { draft = draft.copy(hiddenCharacterHubs = if (hidden) draft.hiddenCharacterHubs - id else draft.hiddenCharacterHubs + id) })
+                }
+            }
+        }
+        SubHeader("Modes")
+        Switch("Calm mode: no previews that play by themselves", draft.sensoryFriendly, isTablet) { draft = draft.copy(sensoryFriendly = it) }
+        Switch("Bedtime mode: no previews and no next episode on its own", draft.bedtimeMode, isTablet) { draft = draft.copy(bedtimeMode = it) }
         Switch("Can ask a parent", f.contentRequests, isTablet) { draft = draft.copy(features = f.copy(contentRequests = it)) }
         Switch("Leaving this profile needs the PIN", draft.exitLocked, isTablet) { draft = draft.copy(exitLocked = it) }
         Switch("Opening this profile needs the PIN", draft.entryLocked, isTablet) { draft = draft.copy(entryLocked = it) }

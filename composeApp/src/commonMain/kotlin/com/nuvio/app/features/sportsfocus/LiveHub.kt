@@ -182,7 +182,8 @@ private data class GuideRow(val channel: LiveTvChannel, val programs: List<LiveT
 private fun LiveGuideScreen(segment: LiveSegment, onSelect: (LiveSegment) -> Unit, onChannelClick: (LiveTvChannel) -> Unit, modifier: Modifier = Modifier) {
     val tokens = MaterialTheme.nuvio
     LaunchedEffect(Unit) { LiveTvRepository.ensureChannelsLoaded() }
-    val ui by LiveTvRepository.uiState.collectAsStateWithLifecycle()
+    val rawUi by LiveTvRepository.uiState.collectAsStateWithLifecycle()
+    val ui = com.nuvio.app.features.family.rememberFamilyLiveState(rawUi)
     val now = rememberLiveTvEpgNowMillis()
     val use24h = use24h()
     var mineOnly by rememberSaveable { mutableStateOf(true) }

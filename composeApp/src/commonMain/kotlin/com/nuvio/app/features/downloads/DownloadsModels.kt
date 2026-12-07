@@ -107,7 +107,10 @@ enum class DownloadEnqueueResult {
     RequiresWifi,
 
     /** An automatic request found the title already on the device (or on its way) and left it alone. */
-    AlreadyPresent;
+    AlreadyPresent,
+
+    /** The profile's family rules don't allow downloads. */
+    NotAllowed;
 
     fun toastMessage(): String = runBlocking {
         when (this@DownloadEnqueueResult) {
@@ -117,6 +120,7 @@ enum class DownloadEnqueueResult {
             UnsupportedFormat -> getString(Res.string.downloads_enqueue_unsupported_format)
             RequiresWifi -> getString(Res.string.downloads_enqueue_requires_wifi)
             AlreadyPresent -> getString(Res.string.downloads_enqueue_already_present)
+            NotAllowed -> "Downloads are switched off for this profile"
         }
     }
 }

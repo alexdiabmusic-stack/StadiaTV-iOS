@@ -895,6 +895,7 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         val autoSkip = if (controller != null &&
             isControllerOnActivePlayback() &&
             playerSettingsUiState.skipIntroEnabled && playbackSnapshot.isPlaying &&
+            com.nuvio.app.features.family.FamilyFeatures.allowed(com.nuvio.app.features.family.Feature.SkipIntro, args.profileId) &&
             !isScrubbingTimeline && initialSeekApplied && !isPartyControlLocked
         ) {
             eligible.filter { (interval, _) ->

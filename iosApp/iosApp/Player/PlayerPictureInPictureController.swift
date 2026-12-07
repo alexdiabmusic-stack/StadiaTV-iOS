@@ -10,6 +10,9 @@ final class PlayerPictureInPictureController: NSObject,
     private weak var metalLayer: MetalLayer?
     private var controller: AVPictureInPictureController?
     private var sceneActivationObserver: NSObjectProtocol?
+    /// Family rules: a profile without picture in picture must not get it automatically when the app goes to the background.
+    private var familyFlagObserver: NSObjectProtocol?
+    private static let familyAutoPipKey = "bannertv_family_auto_pip_allowed"
     private let frameQueue: DispatchQueue
     private let prepareFrameRenderer: () -> Bool
     private let enqueueFrame: (CMSampleBuffer) -> Void
@@ -129,7 +132,12 @@ final class PlayerPictureInPictureController: NSObject,
         controller = AVPictureInPictureController(contentSource: .init(
             sampleBufferDisplayLayer: displayLayer, playbackDelegate: self))
         controller?.delegate = self
-        controller?.canStartPictureInPictureAutomaticallyFromInline = true
+        applyFamilyAutoPip()
+        familyFlagObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.applyFamilyAutoPip()
+        }
         sceneActivationObserver = NotificationCenter.default.addObserver(
             forName: playerSceneDidActivateNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -141,6 +149,16 @@ final class PlayerPictureInPictureController: NSObject,
     deinit {
         if let sceneActivationObserver {
             NotificationCenter.default.removeObserver(sceneActivationObserver)
+        }
+        if let familyFlagObserver {
+            NotificationCenter.default.removeObserver(familyFlagObserver)
+        }
+    }
+
+    private func applyFamilyAutoPip() {
+        let allowed = UserDefaults.standard.object(forKey: Self.familyAutoPipKey) as? Bool ?? true
+        if controller?.canStartPictureInPictureAutomaticallyFromInline != allowed {
+            controller?.canStartPictureInPictureAutomaticallyFromInline = allowed
         }
     }
 
@@ -303,6 +321,10 @@ final class PlayerPictureInPictureController: NSObject,
         if let sceneActivationObserver {
             NotificationCenter.default.removeObserver(sceneActivationObserver)
             self.sceneActivationObserver = nil
+        }
+        if let familyFlagObserver {
+            NotificationCenter.default.removeObserver(familyFlagObserver)
+            self.familyFlagObserver = nil
         }
         frameLock.lock()
         acceptingFrames = false

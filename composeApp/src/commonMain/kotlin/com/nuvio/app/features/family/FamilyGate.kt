@@ -90,13 +90,76 @@ internal object FamilyGate {
 
     suspend fun checkOnce(launchId: Long, launch: PlayerLaunch): Check {
         allowedLaunches[launchId]?.let { return it }
-        val result = runCatching { check(launch) }.getOrElse {
+        var result = runCatching { check(launch) }.getOrElse {
             // Anything unexpected fails closed for restricted profiles.
             Check(PolicyDecision(AccessOutcome.MetadataUnavailable, ReasonCode.UnknownRating), null, FamilyRepository.policyFor(launch.profileId))
+        }
+        // A parent allowed this title with the PIN at the source list a moment ago: honour it once.
+        if (!result.allowed && consumePreApproval(launch.profileId, launch.parentMetaId, launch.seasonNumber, launch.episodeNumber)) {
+            result = result.copy(decision = PolicyDecision(AccessOutcome.TemporarilyAllowed, ReasonCode.ApprovedException))
         }
         if (result.allowed) remember(launchId, result)
         return result
     }
+
+    /**
+     * The check before the source list opens, so a child never picks a source for something they can't watch. It does not use
+     * up a one-time approval (the player's own check does, when playback really starts) and it knows no source yet, so the
+     * player still checks the chosen source.
+     */
+    suspend fun precheck(launch: com.nuvio.app.features.streams.StreamLaunch): Check {
+        val policy = FamilyRepository.policyFor(launch.profileId)
+        if (FamilyRepository.isUnrestricted(launch.profileId)) return Check(PolicyDecision.Allow, null, policy)
+        return runCatching {
+            val facts = factsFor(
+                profileIndex = launch.profileId,
+                contentType = launch.type,
+                parentMetaId = launch.parentMetaId ?: launch.videoId,
+                parentMetaType = launch.parentMetaType ?: launch.type,
+                seasonNumber = launch.seasonNumber,
+                episodeNumber = launch.episodeNumber,
+                channelId = null,
+                channelName = launch.title,
+                channelGroup = null,
+                source = null,
+            )
+            val ctx = FamilyRepository.context(launch.profileId, Surface.Playback, playingEpisode = facts.mediaClass == MediaClass.Episode, educational = facts.educationalVerified)
+            Check(ParentalPolicyEngine.evaluatePlaybackAccess(facts, ctx), facts, policy)
+        }.getOrElse { Check(PolicyDecision(AccessOutcome.MetadataUnavailable, ReasonCode.UnknownRating), null, policy) }
+    }
+
+    private data class PreApproval(val profileIndex: Int, val metaId: String, val season: Int?, val episode: Int?, val untilMs: Long)
+    private val preApprovals = mutableListOf<PreApproval>()
+
+    /** A parent confirmed with the PIN at the source list; the player lets that title through once in the next 30 minutes. */
+    fun preApprove(profileIndex: Int, metaId: String?, season: Int?, episode: Int?) {
+        metaId ?: return
+        preApprovals.removeAll { it.untilMs < FamilyRepository.clock.nowMs() }
+        preApprovals += PreApproval(profileIndex, metaId, season, episode, FamilyRepository.clock.nowMs() + 30 * 60_000L)
+    }
+
+    private fun consumePreApproval(profileIndex: Int, metaId: String?, season: Int?, episode: Int?): Boolean {
+        metaId ?: return false
+        val now = FamilyRepository.clock.nowMs()
+        val match = preApprovals.firstOrNull {
+            it.profileIndex == profileIndex && it.metaId == metaId && it.season == season && it.episode == episode && it.untilMs >= now
+        } ?: return false
+        preApprovals.remove(match)
+        return true
+    }
+
+    /** True when [launchId] was let through by an approval or a parent's PIN rather than by the rules themselves. */
+    fun launchWasApproved(launchId: Long?): Boolean {
+        val d = launchId?.let { allowedLaunches[it] }?.decision ?: return false
+        return d.outcome == AccessOutcome.TemporarilyAllowed ||
+            d.reason == ReasonCode.ApprovedException || d.reason == ReasonCode.ApprovedPermanently
+    }
+
+    /**
+     * How many player routes are held at the family check (still deciding, or showing the blocked screen). The player turns
+     * phones to landscape only once something will actually play, so the check and the blocked screen stay upright.
+     */
+    val holdingPlayer = kotlinx.coroutines.flow.MutableStateFlow(0)
 
     fun forget(launchId: Long) {
         allowedLaunches.remove(launchId)

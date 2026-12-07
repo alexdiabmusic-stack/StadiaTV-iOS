@@ -50,7 +50,8 @@ internal fun LazyListScope.gameExtrasItems(ev: SportsEvent, x: GameExtras, sides
     if (x.lineups.isNotEmpty()) item(key = "x:lineups") { Panel("Line-ups") { LineupsPanel(x) } }
     if (x.form.isNotEmpty()) item(key = "x:form") { Panel("Form") { FormPanel(x) } }
     if (x.meetings.isNotEmpty()) item(key = "x:meet") { Panel("Earlier meetings") { MeetingsPanel(x) } }
-    if (x.hasOdds && !hideScores) item(key = "x:odds") { Panel(if (pre) "Chances" else "Win probability") { ChancePanel(x, away, home) } }
+    // Betting-market chances are gambling content: left out for a profile whose family rules turn it off.
+    if (x.hasOdds && !hideScores && com.nuvio.app.features.family.FamilyFeatures.allowed(com.nuvio.app.features.family.Feature.Gambling)) item(key = "x:odds") { Panel(if (pre) "Chances" else "Win probability") { ChancePanel(x, away, home) } }
     if (x.table.isNotEmpty()) item(key = "x:table") { Panel(x.tableTitle ?: "Table") { TablePanel(x) } }
     if (x.hasMatchInfo) item(key = "x:info") { Panel("Match info") { InfoPanel(x) } }
 }

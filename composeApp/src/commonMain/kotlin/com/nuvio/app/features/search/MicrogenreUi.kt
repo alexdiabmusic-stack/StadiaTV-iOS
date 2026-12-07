@@ -76,6 +76,7 @@ internal fun MicrogenrePageContent(
     val tokens = MaterialTheme.nuvio
     val def = MicrogenreCatalog.find(id)
     val items by produceState<List<MetaPreview>?>(null, id) { value = def?.let { MicrogenreRepository.items(it) }.orEmpty() }
+    val visibleItems = items?.let { com.nuvio.app.features.family.FamilyBrowse.visible(it) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = posterGridColumnCountForWidth(maxWidth)
         LazyColumn(
@@ -84,7 +85,8 @@ internal fun MicrogenrePageContent(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             def?.let { item(key = "about") { Text(it.description, color = tokens.colors.textMuted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp)) } }
-            val list = items
+            // Filtered as one list, so hidden titles never leave gaps in a grid row.
+            val list = visibleItems
             when {
                 list == null -> items(2) { PosterGridSkeletonRow(columns = columns, modifier = Modifier.padding(horizontal = 16.dp)) }
                 list.isEmpty() -> item(key = "empty") {

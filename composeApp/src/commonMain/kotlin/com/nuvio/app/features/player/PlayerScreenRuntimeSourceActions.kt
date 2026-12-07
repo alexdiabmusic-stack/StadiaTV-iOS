@@ -345,6 +345,38 @@ internal fun PlayerScreenRuntime.switchToP2pEpisodeStream(
 
 internal fun PlayerScreenRuntime.switchToLiveChannel(channel: LiveTvChannel) {
     scope.launch {
+        // Family rules: another channel is new content, so it is checked before it plays, like any launch.
+        if (!com.nuvio.app.features.family.FamilyRepository.isUnrestricted(profileId)) {
+            val facts = com.nuvio.app.features.family.FamilyGate.factsFor(
+                profileIndex = profileId, contentType = "live", parentMetaId = channel.id, parentMetaType = "live",
+                seasonNumber = null, episodeNumber = null, channelId = channel.id, channelName = channel.name,
+                channelGroup = channel.group, source = null,
+            )
+            val check = runCatching { com.nuvio.app.features.family.FamilyGate.evaluate(profileId, facts) }.getOrNull()
+            if (check == null || !check.allowed) {
+                showLiveChannelsPanel = false
+                familyPendingChannel = channel
+                raiseFamilyBlock(
+                    check ?: com.nuvio.app.features.family.FamilyGate.Check(
+                        com.nuvio.app.features.family.PolicyDecision(
+                            com.nuvio.app.features.family.AccessOutcome.MetadataUnavailable,
+                            com.nuvio.app.features.family.ReasonCode.UnknownRating,
+                        ),
+                        facts, com.nuvio.app.features.family.FamilyRepository.policyFor(profileId),
+                    ),
+                    channel.name,
+                )
+                return@launch
+            }
+        }
+        val playableChannel = runCatching { LiveTvRepository.prepareForPlayback(channel) }.getOrDefault(channel)
+        switchToPreparedLiveChannel(playableChannel)
+    }
+}
+
+/** A channel a grown-up has just allowed at the blocked screen: played without checking again. */
+internal fun PlayerScreenRuntime.switchToAllowedLiveChannel(channel: LiveTvChannel) {
+    scope.launch {
         val playableChannel = runCatching { LiveTvRepository.prepareForPlayback(channel) }.getOrDefault(channel)
         switchToPreparedLiveChannel(playableChannel)
     }

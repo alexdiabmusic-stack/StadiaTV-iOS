@@ -99,7 +99,8 @@ fun PlayerLiveChannelsPanel(
     LaunchedEffect(visible) {
         if (visible) LiveTvRepository.ensureChannelsLoaded()
     }
-    val liveTvUiState by LiveTvRepository.uiState.collectAsStateWithLifecycle()
+    val rawLiveTvUiState by LiveTvRepository.uiState.collectAsStateWithLifecycle()
+    val liveTvUiState = com.nuvio.app.features.family.rememberFamilyLiveState(rawLiveTvUiState)
     val favoriteChannelIds = liveTvUiState.favoriteChannelIds
     val epgNowMillis = rememberLiveTvEpgNowMillis()
     val colorScheme = MaterialTheme.colorScheme

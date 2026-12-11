@@ -304,7 +304,10 @@ object ParentalPolicyEngine {
             if (s in ctx.blockedSources || s in live.blockedPlaylists) return src(ReasonCode.SourceBlocked)
             if (live.allowedPlaylists.isNotEmpty() && facts.mediaClass.isLive && s !in live.allowedPlaylists) return src(ReasonCode.PlaylistBlocked)
         }
-        if (facts.mediaClass.isLive) {
+        // Channel rules judge something on a channel. A sports game on its own (a score, a fixture) names no channel; the
+        // channel it is watched on is judged by these same rules when it plays.
+        val onChannel = facts.lineage.any { it.kind == ContentKind.Channel || it.kind == ContentKind.ChannelGroup }
+        if (facts.mediaClass.isLive && (facts.mediaClass != MediaClass.SportsEvent || onChannel)) {
             val channel = facts.lineage.firstOrNull { it.kind == ContentKind.Channel }?.key
             val groups = facts.lineage.filter { it.kind == ContentKind.ChannelGroup }.map { it.key }
             if (channel != null && channel in live.blockedChannels) return src(ReasonCode.ChannelBlocked)

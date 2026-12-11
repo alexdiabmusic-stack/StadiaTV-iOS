@@ -178,6 +178,7 @@ internal object FamilyRepository {
                 delay(30_000)
             }
         }
+        FamilySportsFilter.start()
     }
 
     // ------------------------------------------------------------------------------------------------------------ policy

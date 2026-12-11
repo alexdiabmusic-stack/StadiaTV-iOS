@@ -17,6 +17,11 @@ enum class RatingConfidence {
     SeriesLevel,
     /** A rating a parent set by hand. */
     ParentSet,
+    /**
+     * Live sport, which has no certificate system: every game counts as all ages, and what a profile may watch is decided by
+     * the league, team and fight-sport rules instead (see `FamilySports`).
+     */
+    SportKind,
     /** Nothing usable. */
     Unknown,
 }

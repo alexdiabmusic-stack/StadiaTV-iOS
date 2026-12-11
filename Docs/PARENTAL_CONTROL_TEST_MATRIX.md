@@ -64,7 +64,7 @@ Kids, 7+, 1 h a day, exit-locked. Test title: Gilmore Girls (US TV-14).
 | 34 | Hubs, See all, collection pages, details rails, library shelves | Filtered | Hubs: Pass (see 50 to 55). Others: built, not run | |
 | 35 | Live TV guide and channel lists | Filtered by guide mode | Built, not run (no IPTV playlist on the simulator) | |
 
-All 50 unit tests passed on 2026-12-07 (`FamilyPolicyEngineTest` 29, `FamilyScreenTimeAndPinTest` 13, `FamilyPolicySerializationTest` 3, `TitleRatingsTest` 5).
+All 55 unit tests passed on 2026-12-11 (`FamilyPolicyEngineTest` 29, `FamilyScreenTimeAndPinTest` 13, `FamilySportsTest` 5, `FamilyPolicySerializationTest` 3, `TitleRatingsTest` 5).
 
 ### Banner Kids, feature switches and modes (Kids 7+ profile "Ariana", build of 2026-12-07)
 
@@ -98,3 +98,15 @@ All 50 unit tests passed on 2026-12-07 (`FamilyPolicyEngineTest` 29, `FamilyScre
 | 56 | Activity summary, 10 min over 7 days | "10 min watched", "About 1 min a day", Most watched list | Pass | Screen |
 | 57 | Clear viewing history / Delete history older than 30 days | Past rows gone, rules and today's minutes kept | Built, not run | `family_clear_profile_history` applied (migration 003) |
 | 58 | Engine: approved-only hub, title names never decide | Unit | Pass | `approvedOnlyHubShowsOnlyApprovedTitles`, `titleNamesNeverChangeADecision` |
+
+### Sports rules (profile "Ariana", Teen, build of 2026-12-11)
+
+| # | Case | Expected | Result | Evidence |
+|---|---|---|---|---|
+| 59 | Teen searches "NHL" before any sports rule | NHL league row and NHL news | Pass | Screen |
+| 60 | Editor: hide NHL, fights and wrestling off, sports news off, Save | Saved | Pass | SQL: version 9, `blockedLeagues` ["hockey/nhl"], `combatSports` false, `sportsNews` false |
+| 61 | Teen searches "NHL" after 60 | No NHL league row, no sports news | Failed (league row stayed until the query changed) → Fixed → Pass | Screen after rebuild |
+| 62 | Teen searches "UFC" after 60 | No UFC league row | Pass | Screen (UFC podcasts still listed: podcasts follow the Podcasts switch) |
+| 63 | Kids profile sees team sports scores with "approved channels only" Live TV | Listed | Failed (all hidden) → Fixed → Pass | Unit `gamesHaveNoCertificateButStillPassTheirRules` |
+| 64 | A game on an unapproved channel, Kids | Needs approval | Pass | Unit `aGameOnAChannelStillFollowsTheChannelRules` |
+| 65 | Sports tab lists, My Sports, game pages with a hidden league | Games left out | Built, not run (Sports tab needs a Live TV login) | `SportsRepository.familyFilter` |

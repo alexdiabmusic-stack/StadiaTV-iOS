@@ -173,9 +173,16 @@ object SportsRepository {
         (espn + (fixtures + guide.filterNot { it.id in replacedGuide }).filterNot(::coveredByEspn) + tsdb).distinctBy { it.id }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    /**
+     * Set by the app for a profile with family rules: games it may not see are left out of [events], [known] and every list
+     * built from them (scores, My Sports, team cards, game pages). Null shows everything.
+     */
+    val familyFilter = MutableStateFlow<((SportsEvent) -> Boolean)?>(null)
+
     /** Every game and event on the page's days (a week back to a week ahead), with your country's channels from the TV listings. */
-    val events: StateFlow<List<SportsEvent>> = combine(plainEvents, tvData, tvCountries) { ev, tv, countries ->
-        runCatching { SportsTvListings.addChannels(ev, tv, countries, tvCache) }.getOrDefault(ev)
+    val events: StateFlow<List<SportsEvent>> = combine(plainEvents, tvData, tvCountries, familyFilter) { ev, tv, countries, allowed ->
+        val shown = if (allowed == null) ev else ev.filter { runCatching { allowed(it) }.getOrDefault(false) }
+        runCatching { SportsTvListings.addChannels(shown, tv, countries, tvCache) }.getOrDefault(shown)
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     /**
@@ -202,8 +209,10 @@ object SportsRepository {
     val known: StateFlow<List<SportsEvent>> = combine(events, scheduleData, tsdbData, aheadData, lookedUp) { ev, s, t, a, lu ->
         val seen = HashSet<String>(ev.size * 2)
         ev.forEach { seen += dedupeKey(it) }
+        val allowed = familyFilter.value
         val extra = (a.values.flatMap { it.events } + s.values.flatMap { it.events } + t.values.flatMap { it.events } + lu.values.flatMap { it.events })
             .filter { seen.add(dedupeKey(it)) }
+            .filter { allowed == null || runCatching { allowed(it) }.getOrDefault(false) }
         ev + extra
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 

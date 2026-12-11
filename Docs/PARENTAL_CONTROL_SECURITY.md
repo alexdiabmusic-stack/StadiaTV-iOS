@@ -77,6 +77,11 @@ Supabase's security advisor reports, by design:
 What is **not** yet protected (open gaps):
 
 * System screen mirroring and AirPlay from Control Center can't be blocked by an app; the AirPlay switch has no effect.
+* Sports: fight and wrestling podcasts follow the Podcasts switch, not "Fights and wrestling". Fantasy, sports
+  notifications and multiview switches exist in the model but the app has nothing to apply them to, so the editor doesn't
+  show them. Sports lists were checked in search only: the Sports tab needs a Live TV login the test device doesn't have.
+  A sports decision is made with the rules in force when the profile's state last changed, so a time-limited sports
+  approval is re-judged on the next sync (30 s), not to the second.
 * Live TV list filtering is built but has not been watched working (no IPTV playlist on the test device); the player gate
   still judges every channel, including in-player channel switches.
 * Browse filtering and every control above cover the shared Compose app only (iPhone, iPad, Android phone). The Fire TV and

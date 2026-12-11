@@ -83,6 +83,20 @@ Episodes use the series certificate, marked `SeriesLevel`, because per-episode c
 * Titles that need a parent's approval are hidden in browse like blocked ones; a child can still ask from the blocked screen
   (reached from a deep link or a title a parent shared), not from a browse row.
 
+## Sports
+
+Live sport has no certificates. `bannerCore/.../family/FamilySports.kt` describes a game to the engine as all ages
+(`RatingConfidence.SportKind`) with its league and teams as parents, and flags fights and wrestling as fight sports. The
+profile's sports rules decide: the Sports switch, hidden leagues, "only leagues I pick", fights and wrestling. Channel rules
+(approved channels only, blocked channels and groups) apply to a game only when it names a channel, so a schedule or score
+is listed while watching on a channel is still judged when it plays.
+
+`SportsRepository.familyFilter` (bannerCore) is the one place games are filtered: `events`, `known` and everything built from
+them (scores, My Sports, team cards, game pages, search matches). `FamilySportsFilter` (composeApp) sets it from the active
+profile's rules, starting with `FamilyRepository.start()`. It is null for unrestricted profiles and on the Mac and Fire TV
+apps, which share bannerCore but have no family code. Search also leaves out leagues the profile can't see and, with Sports
+news off, sports news.
+
 ## Parent title rules
 
 The profile editor's "Titles" section (`FamilyCenterPage.TitleRules`) searches films and series with

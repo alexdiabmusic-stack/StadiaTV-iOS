@@ -110,6 +110,7 @@ private fun ProfileKind.title(): String = when (this) {
 }
 
 private fun minutesLabel(m: Int): String = when {
+    m <= 0 -> "0 min"
     m % 60 == 0 -> "${m / 60} h"
     m > 60 -> "${m / 60} h ${m % 60} min"
     else -> "$m min"
@@ -438,6 +439,7 @@ private fun ProfileEditor(profile: NuvioProfile, policy: ProfilePolicy, state: F
         }
         Switch("Search", f.textSearch, isTablet) { draft = draft.copy(features = f.copy(textSearch = it)) }
         Switch("Sports", f.sports, isTablet) { draft = draft.copy(features = f.copy(sports = it)) }
+        if (f.sports) SportsRules(draft, isTablet) { draft = it }
         Switch("Streaming hubs", f.streamingHubs, isTablet) { draft = draft.copy(features = f.copy(streamingHubs = it)) }
         Switch("Downloads", f.downloads, isTablet) { draft = draft.copy(features = f.copy(downloads = it)) }
         Switch("Trailers", f.trailers, isTablet) { draft = draft.copy(features = f.copy(trailers = it)) }
@@ -571,6 +573,43 @@ private fun ProfileEditor(profile: NuvioProfile, policy: ProfilePolicy, state: F
  * Titles a parent always allows or always blocks for this profile, found by searching. Saved with the rest of the profile's
  * rules; the engine matches them by TMDB id, so a series covers every season and episode.
  */
+/**
+ * Sports rules: every league or only chosen ones, blocked leagues, fight sports and sports news. Enforced by
+ * [FamilySportsFilter] (sports lists and game pages), search, and the News tab.
+ */
+@Composable
+private fun SportsRules(draft: ProfilePolicy, isTablet: Boolean, onChange: (ProfilePolicy) -> Unit) {
+    val s = draft.sports
+    val chosen = s.allowedLeagues + s.blockedLeagues
+    val leagues = remember(chosen) {
+        val shown = runCatching { com.nuvio.app.features.sports.SportsRepository.activeLeagues() }.getOrDefault(emptyList())
+        (shown + com.nuvio.app.features.sports.SportsCatalog.all.filter { FamilySports.leagueKey(it.id) in chosen }).distinctBy { it.id }
+    }
+    ChipGroup("Sports leagues", "Every league, or only the leagues you pick") {
+        Chip("All leagues", s.allLeagues, onClick = { onChange(draft.copy(sports = s.copy(allLeagues = true))) })
+        Chip("Only leagues I pick", !s.allLeagues, onClick = { onChange(draft.copy(sports = s.copy(allLeagues = false))) })
+    }
+    if (s.allLeagues) {
+        ChipGroup("Hidden leagues", "Tap a league to hide its games from this profile") {
+            leagues.forEach { l ->
+                val key = FamilySports.leagueKey(l.id)
+                val on = key in s.blockedLeagues
+                Chip(l.name, on, onClick = { onChange(draft.copy(sports = s.copy(blockedLeagues = if (on) s.blockedLeagues - key else s.blockedLeagues + key))) })
+            }
+        }
+    } else {
+        ChipGroup("Leagues this profile can see", if (s.allowedLeagues.isEmpty()) "None picked yet: no games are shown" else null) {
+            leagues.forEach { l ->
+                val key = FamilySports.leagueKey(l.id)
+                val on = key in s.allowedLeagues
+                Chip(l.name, on, onClick = { onChange(draft.copy(sports = s.copy(allowedLeagues = if (on) s.allowedLeagues - key else s.allowedLeagues + key))) })
+            }
+        }
+    }
+    Switch("Fights and wrestling", s.combatSports, isTablet) { onChange(draft.copy(sports = s.copy(combatSports = it))) }
+    Switch("Sports news", s.sportsNews, isTablet) { onChange(draft.copy(sports = s.copy(sportsNews = it))) }
+}
+
 @Composable
 private fun TitleRules(draft: ProfilePolicy, onChange: (ProfilePolicy) -> Unit) {
     val tokens = MaterialTheme.nuvio

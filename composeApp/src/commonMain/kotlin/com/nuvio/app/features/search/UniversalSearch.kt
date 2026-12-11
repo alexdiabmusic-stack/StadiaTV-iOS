@@ -413,8 +413,13 @@ private fun UniversalSearchScreen(
             .filter { it.fullName.contains(q, true) || it.name.contains(q, true) || it.abbr.equals(q, true) }
             .distinctBy { SportsCatalog.teamFamily(it.leagueId) + "|" + it.id }.take(12).toList()
     }
-    val leagues = remember(q) {
-        if (!active) emptyList() else SportsCatalog.all.filter { l -> l.name.contains(q, true) || l.short.equals(q, true) || l.guideWords.any { it.equals(q, true) } }.take(10)
+    // Keyed on the whole policy, so a rule change made while the results are open takes effect straight away.
+    val familyLeaguePolicy = com.nuvio.app.features.family.rememberRestrictedPolicy()
+    val familyLeagueProfile = familyLeaguePolicy?.profileIndex
+    val leagues = remember(q, familyLeaguePolicy) {
+        if (!active) emptyList() else SportsCatalog.all.filter { l -> l.name.contains(q, true) || l.short.equals(q, true) || l.guideWords.any { it.equals(q, true) } }
+            .filter { l -> familyLeagueProfile == null || com.nuvio.app.features.family.FamilySportsFilter.leagueAllowed(familyLeagueProfile, l.id) }
+            .take(10)
     }
     val remoteTeams = remember(teams, model.sports) { model.sports.teams.filter { r -> teams.none { it.fullName.equals(r.title, true) } }.take(6) }
     val stories = remember(q, news.articles, model.sports) {
@@ -448,6 +453,7 @@ private fun UniversalSearchScreen(
         if (familyDiscoverItems === discoverUiState.items) discoverUiState else discoverUiState.copy(items = familyDiscoverItems)
     }
     val familySports = com.nuvio.app.features.family.rememberFamilyFeature(com.nuvio.app.features.family.Feature.Sports)
+    val familySportsNews = com.nuvio.app.features.family.rememberFamilyFeature(com.nuvio.app.features.family.Feature.SportsNews)
     val familyPeople = com.nuvio.app.features.family.rememberFamilyFeature(com.nuvio.app.features.family.Feature.CastAndCrewPages)
     val familyLiveTv = com.nuvio.app.features.family.rememberFamilyFeature(com.nuvio.app.features.family.Feature.LiveTv)
     val familyPodcasts = com.nuvio.app.features.family.rememberFamilyFeature(com.nuvio.app.features.family.Feature.Podcasts)
@@ -714,7 +720,7 @@ private fun UniversalSearchScreen(
                         item(key = "h-leagues") { UniversalHeading("Leagues") }
                         items(leagues.take(limit(2, 10)), key = { "lg-" + it.id }) { l -> LeagueRow(l) { sportsActions.onOpenLeague(l) } }
                     }
-                    if (stories.isNotEmpty()) {
+                    if (stories.isNotEmpty() && familySportsNews) {
                         item(key = "h-news") { UniversalHeading("Sports news", seeAll(UniversalScope.Sports)?.takeIf { stories.size > 3 }) }
                         items(stories.take(limit(3, 30)), key = { "st-" + it.id }) { a -> ArticleRow(a, onClick = { onOpenArticle(a) }, modifier = edge) }
                     }
